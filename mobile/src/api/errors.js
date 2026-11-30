@@ -1,3 +1,5 @@
+import { API_URL } from '../config';
+
 /** Turns Axios failures into something a person can read. */
 export function getErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
   if (error?.response?.data?.message) return error.response.data.message;
@@ -7,7 +9,11 @@ export function getErrorMessage(error, fallback = 'Something went wrong. Please 
   }
 
   if (!error?.response) {
-    return 'Cannot reach Offbeat. Check your internet and make sure the server is running.';
+    // In development, name the URL that failed. It turns "cannot reach the API" into
+    // something you can paste into the phone's browser to isolate the problem.
+    return __DEV__
+      ? `Cannot reach Offbeat at ${API_URL}. Make sure the server is running and your phone is on the same network.`
+      : 'Cannot reach Offbeat. Check your internet and try again.';
   }
 
   if (error.response.status >= 500) {
