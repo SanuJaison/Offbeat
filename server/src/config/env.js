@@ -80,6 +80,8 @@ export const env = {
     model: read('PHOTO_REVIEW_MODEL') || 'Xenova/clip-vit-base-patch32',
     blockThreshold: decimal('PHOTO_REVIEW_BLOCK_THRESHOLD', 0.4),
     allowThreshold: decimal('PHOTO_REVIEW_ALLOW_THRESHOLD', 0.18),
+    categoryThreshold: decimal('PHOTO_REVIEW_CATEGORY_THRESHOLD', 0.18),
+    categoryConflictThreshold: decimal('PHOTO_REVIEW_CATEGORY_CONFLICT_THRESHOLD', 0.3),
   },
 
   cloudinary: {

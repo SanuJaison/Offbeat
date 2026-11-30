@@ -133,6 +133,25 @@ try {
     JSON.stringify(birdReview.bestAllow),
   );
 
+  const beachCafe = await reviewPhoto(beachPhoto, 'image/jpeg', { category: 'cafe' });
+  check(
+    'a beach photo is flagged for the Cafe category',
+    !beachCafe.ok && beachCafe.code === 'category_mismatch',
+    JSON.stringify(beachCafe.bestAllow),
+  );
+
+  const beachBeach = await reviewPhoto(beachPhoto, 'image/jpeg', { category: 'beach' });
+  check('a beach photo matches the Beach category', beachBeach.ok);
+
+  const fishCafe = await reviewPhoto(fishPhoto, 'image/jpeg', {
+    category: 'cafe',
+    categoryContext: 'existing',
+  });
+  check(
+    'a fish-and-boat photo is flagged on a cafe place',
+    !fishCafe.ok && fishCafe.code === 'category_mismatch',
+  );
+
   const register = await api('/auth/register', { method: 'POST', body: account });
   check('register for place test returns 201', register.status === 201, register.text);
   userId = register.body?.data?.user?.id ?? null;
@@ -152,6 +171,25 @@ try {
     noPhoto.text,
   );
 
+  const wrongCategory = await api('/places', {
+    method: 'POST',
+    token,
+    form: placeForm({ name: `Smoke Cafe ${suffix}`, photo: beachPhoto, category: 'cafe' }),
+  });
+  check(
+    'a beach photo cannot be posted as a cafe',
+    wrongCategory.status === 422 &&
+      wrongCategory.body.code === 'category_mismatch' &&
+      Boolean(wrongCategory.body.fields?.category),
+    wrongCategory.text,
+  );
+  check(
+    'category mismatch explains what the photo looks like',
+    /beach|waterfront/i.test(wrongCategory.body.message ?? '') &&
+      /cafe/i.test(wrongCategory.body.message ?? ''),
+    wrongCategory.body.message,
+  );
+
   const roomPost = await api('/places', {
     method: 'POST',
     token,
@@ -160,7 +198,7 @@ try {
   check(
     'a room photo is rejected before anything is stored',
     roomPost.status === 422 &&
-      roomPost.body.code === 'photo_rejected' &&
+      roomPost.body.code === 'private_interior' &&
       Boolean(roomPost.body.fields?.photos),
     roomPost.text,
   );
@@ -225,7 +263,7 @@ try {
   });
   check(
     'a room photo is rejected when adding to an existing place',
-    addRoom.status === 422 && addRoom.body.code === 'photo_rejected',
+    addRoom.status === 422 && addRoom.body.code === 'private_interior',
     addRoom.text,
   );
 

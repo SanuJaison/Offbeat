@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { getErrorMessage } from '../../src/api/errors';
 import { PlaceCard } from '../../src/components/places/PlaceCard';
 import { Banner } from '../../src/components/ui/Banner';
+import { Button } from '../../src/components/ui/Button';
 import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { Screen } from '../../src/components/ui/Screen';
@@ -50,6 +51,13 @@ export default function ExploreScreen() {
   const items = placesQuery.data?.items ?? [];
   const total = placesQuery.data?.total ?? items.length;
   const hasFilters = Boolean(query.trim() || category || mood);
+
+  // New places and newly added photos should show up when you come back here.
+  useFocusEffect(
+    useCallback(() => {
+      placesQuery.refetch();
+    }, [placesQuery.refetch]),
+  );
 
   const categoryLabels = Object.fromEntries(
     (options?.categories ?? []).map((item) => [item.key, item.label]),
@@ -175,6 +183,18 @@ export default function ExploreScreen() {
           Showing the first {placesQuery.data.limit}. Search to narrow it down.
         </Text>
       ) : null}
+
+      <View style={{ marginTop: spacing.xxl, alignItems: 'center', gap: spacing.sm }}>
+        <Text variant="caption" tone="inkMuted">
+          Know a place that is missing?
+        </Text>
+        <Button
+          label="Add a place"
+          variant="secondary"
+          size="sm"
+          onPress={() => router.push('/place/new')}
+        />
+      </View>
     </Screen>
   );
 }

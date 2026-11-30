@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -94,7 +94,10 @@ export default function NewPlaceScreen() {
 
   function update(field, value) {
     setValues((current) => ({ ...current, [field]: value }));
-    if (field === 'name') setExistingPlace(null);
+    if (field === 'name' || field === 'category') {
+      setExistingPlace(null);
+      setFormError('');
+    }
     if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
@@ -245,9 +248,19 @@ export default function NewPlaceScreen() {
       router.replace(`/place/${place.slug}`);
     } catch (error) {
       const fieldErrors = getFieldErrors(error);
+      const message = fieldErrors.photos || getErrorMessage(error);
       setErrors(fieldErrors);
-      setFormError(fieldErrors.photos || getErrorMessage(error));
+      setFormError(message);
       setExistingPlace(error?.response?.data?.meta?.existingPlace ?? null);
+
+      if (error?.response?.status === 422) {
+        Alert.alert(
+          error?.response?.data?.code === 'category_mismatch'
+            ? 'Photo and category do not match'
+            : 'That photo cannot be used',
+          message,
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -326,7 +339,10 @@ export default function NewPlaceScreen() {
           </Text>
         </View>
 
-        <Section title="Category" hint="Pick the closest one. This powers search and filters.">
+        <Section
+          title="Category"
+          hint="Pick the closest one. It must match the photos — a beach photo cannot be filed as a cafe."
+        >
           {optionsQuery.isPending ? (
             <ActivityIndicator color={colors.accent} style={{ alignSelf: 'flex-start' }} />
           ) : optionsQuery.isError ? (

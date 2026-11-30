@@ -121,11 +121,16 @@ export async function create(req, res) {
   for (const file of files) {
     assertImage(file.buffer, { field: 'photos' });
 
-    const review = await reviewPhoto(file.buffer, file.mimetype || 'image/jpeg');
+    const review = await reviewPhoto(file.buffer, file.mimetype || 'image/jpeg', {
+      category,
+      categoryContext: 'create',
+    });
     if (!review.ok) {
+      const field = review.code === 'category_mismatch' ? 'category' : 'photos';
       throw new ApiError(422, review.message, {
-        code: 'photo_rejected',
-        fields: { photos: review.message },
+        code: review.code ?? 'photo_rejected',
+        fields: { [field]: review.message },
+        meta: review.meta,
       });
     }
   }
@@ -200,11 +205,15 @@ export async function addPhotos(req, res) {
   for (const file of files) {
     assertImage(file.buffer, { field: 'photos' });
 
-    const review = await reviewPhoto(file.buffer, file.mimetype || 'image/jpeg');
+    const review = await reviewPhoto(file.buffer, file.mimetype || 'image/jpeg', {
+      category: place.category,
+      categoryContext: 'existing',
+    });
     if (!review.ok) {
       throw new ApiError(422, review.message, {
-        code: 'photo_rejected',
+        code: review.code ?? 'photo_rejected',
         fields: { photos: review.message },
+        meta: review.meta,
       });
     }
   }

@@ -42,7 +42,7 @@ Invoke-RestMethod http://localhost:4000/api/health
 npm run smoke
 ```
 
-Runs 80 end-to-end checks against the configured database and deletes everything it creates.
+Runs 85 end-to-end checks against the configured database and deletes everything it creates.
 The auth suite covers registration, duplicate handling, login, token rotation, replay
 detection, logout and validation. The profile suite covers profile updates, the interest
 catalog, public profiles (no email), avatar upload, avatar replacement, magic-byte
@@ -73,6 +73,10 @@ a private interior:
   boats, fish and the catch, birds and wildlife in nature, art, events and scenic views.
 - **Rejected:** bedrooms, bathrooms, kitchens and living rooms, screenshots, documents
   and receipts, close-up selfies, and pets inside a home.
+- **Category match:** the photo also has to fit the category. A beach photo filed as a
+  cafe is rejected with a message naming both, and the app asks you to change the
+  category or use a photo of the cafe. Adding a beach photo to a cafe place is rejected
+  the same way.
 
 It is a strong first pass, not a perfect moderator: a bird in a cage at home can slip
 through, and a very close-up photo of a person at a landmark may be rejected. User
@@ -143,8 +147,10 @@ New-NetFirewallRule -DisplayName "Offbeat API 4000" -Direction Inbound -Protocol
   location from your GPS or by searching the place name.
 - Photos are screened before publishing, so rooms, screenshots, selfies and indoor pets
   are rejected while food, boats, fish, birds and other place experiences are welcome.
-- Add photos to any existing place, including the seeded Calicut guide. A duplicate
-  place name offers to open the existing place so you can add your photo there.
+- The photo must also match the category. A beach photo filed as a cafe is rejected with
+  a clear reason.
+- Add photos to any existing place from its page in Explore, including the seeded Calicut
+  guide. A duplicate place name offers to open the existing place instead.
 - Place pages show every uploaded photo, with a full-screen viewer.
 - Discover and Messages are the remaining placeholders.
 
@@ -166,6 +172,8 @@ every variable.
 | `PHOTO_REVIEW_MODEL` | No | Defaults to `Xenova/clip-vit-base-patch32` |
 | `PHOTO_REVIEW_BLOCK_THRESHOLD` | No | Defaults to `0.4`; higher is stricter about rooms and selfies |
 | `PHOTO_REVIEW_ALLOW_THRESHOLD` | No | Defaults to `0.18`; higher rejects more unclear photos |
+| `PHOTO_REVIEW_CATEGORY_THRESHOLD` | No | Defaults to `0.18`; how much of the chosen category must be visible |
+| `PHOTO_REVIEW_CATEGORY_CONFLICT_THRESHOLD` | No | Defaults to `0.3`; how strong a conflicting scene must be |
 | `CORS_ORIGINS` | No | Comma-separated allowlist; empty allows any origin |
 
 ## Phone connectivity

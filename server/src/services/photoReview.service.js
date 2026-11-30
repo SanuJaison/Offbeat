@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { CATEGORIES } from '../config/placeOptions.js';
 
 /**
  * Zero-shot scene screening for place photos.
@@ -55,20 +56,77 @@ const BLOCK_GROUPS = [
   },
 ];
 
-const ALLOW_LABELS = [
-  'a beach, coast, lake or river',
-  'a park, garden, forest, hills or nature trail',
-  'a cafe, restaurant, bar or bakery',
-  'a street, market, shop or building exterior',
-  'a temple, mosque, church, fort, palace or monument',
-  'a plate of food or a drink at a restaurant or market',
-  'a fish, catch, boat, fishing net or harbour',
-  'a bird or wild animal in nature',
-  'a museum exhibit, artwork or performance',
-  'people enjoying a place, festival, concert or sport',
-  'a scenic view, sunset or city skyline',
-  'a boat ride or water activity',
-];
+/**
+ * Each welcome label belongs to one scene family. The family lets the API ask
+ * "does this look like the category the person picked?" without treating every
+ * photo as a generic place photo.
+ */
+const SCENE_FAMILIES = {
+  'a beach, coast, lake or river': { family: 'water', scene: 'a beach or waterfront' },
+  'a park, garden, forest, hills or nature trail': {
+    family: 'nature',
+    scene: 'nature or a park',
+  },
+  'a cafe, restaurant, bar or bakery': {
+    family: 'foodplace',
+    scene: 'a cafe, restaurant or bar',
+  },
+  'a street, market, shop or building exterior': {
+    family: 'urban',
+    scene: 'a street, market or shop',
+  },
+  'a temple, mosque, church, fort, palace or monument': {
+    family: 'heritage',
+    scene: 'a heritage site',
+  },
+  'a plate of food or a drink at a restaurant or market': {
+    family: 'food',
+    scene: 'food or drink',
+  },
+  'a fish, catch, boat, fishing net or harbour': {
+    family: 'water',
+    scene: 'a boat or the water',
+  },
+  'a bird or wild animal in nature': { family: 'nature', scene: 'wildlife or nature' },
+  'a museum exhibit, artwork or performance': {
+    family: 'heritage',
+    scene: 'art or an exhibition',
+  },
+  'people enjoying a place, festival, concert or sport': {
+    family: 'people',
+    scene: 'people at a place',
+  },
+  'a scenic view, sunset or city skyline': { family: 'view', scene: 'a scenic view' },
+  'a boat ride or water activity': { family: 'water', scene: 'a boat or the water' },
+  'a bookshop, library or shelf of books': {
+    family: 'bookstore',
+    scene: 'a bookshop or library',
+  },
+  'a bar, club or nightlife scene': { family: 'foodplace', scene: 'a bar or nightlife' },
+};
+
+const ALLOW_LABELS = Object.keys(SCENE_FAMILIES);
+
+/**
+ * Which scene families make sense for each category. `people` is deliberately
+ * neutral: a crowd alone does not prove the photo is the selected category.
+ */
+const CATEGORY_FAMILIES = {
+  beach: ['water', 'nature', 'food', 'view'],
+  cafe: ['foodplace', 'food', 'urban'],
+  restaurant: ['foodplace', 'food', 'urban'],
+  nightlife: ['foodplace', 'food', 'urban'],
+  park: ['nature', 'water', 'view', 'food'],
+  nature: ['nature', 'water', 'view'],
+  viewpoint: ['water', 'nature', 'view', 'urban'],
+  market: ['urban', 'foodplace', 'food'],
+  heritage: ['heritage', 'urban'],
+  temple: ['heritage', 'urban'],
+  museum: ['heritage', 'urban'],
+  gallery: ['heritage', 'urban'],
+  bookstore: ['bookstore', 'urban'],
+  other: null,
+};
 
 const ALL_LABELS = [...new Set([...BLOCK_GROUPS.flatMap((group) => group.labels), ...ALLOW_LABELS])];
 
@@ -104,7 +162,11 @@ function classify(classifier, image) {
   return run;
 }
 
-export async function reviewPhoto(buffer, mimeType = 'image/jpeg') {
+export async function reviewPhoto(
+  buffer,
+  mimeType = 'image/jpeg',
+  { category, categoryContext = 'create' } = {},
+) {
   if (!env.photoReview.enabled) {
     return { ok: true, skipped: true, reason: 'disabled' };
   }
@@ -154,6 +216,46 @@ export async function reviewPhoto(buffer, mimeType = 'image/jpeg') {
         bestBlock,
         bestAllow,
       };
+    }
+
+    const allowedFamilies = CATEGORY_FAMILIES[category];
+    if (allowedFamilies) {
+      const familyScores = {};
+      for (const [label, meta] of Object.entries(SCENE_FAMILIES)) {
+        if (meta.family === 'people') continue;
+        familyScores[meta.family] = (familyScores[meta.family] ?? 0) + (byLabel[label] ?? 0);
+      }
+
+      const allowedScore = allowedFamilies.reduce(
+        (total, family) => total + (familyScores[family] ?? 0),
+        0,
+      );
+
+      if (
+        allowedScore < env.photoReview.categoryThreshold &&
+        bestAllow.score >= env.photoReview.categoryConflictThreshold
+      ) {
+        const scene = SCENE_FAMILIES[bestAllow.label]?.scene ?? 'something else';
+        const categoryLabel = CATEGORIES.find((item) => item.key === category)?.label ?? category;
+        const message =
+          categoryContext === 'existing'
+            ? `This photo looks like ${scene}, but this place is listed as ${categoryLabel}. Add a photo of the place itself instead.`
+            : `This photo looks like ${scene}, but you chose the ${categoryLabel} category. Change the category, or use a photo of the place itself.`;
+
+        console.warn(
+          `[photo-review] category mismatch: ${scene} vs ${category} (allowed ${allowedScore.toFixed(2)})`,
+        );
+
+        return {
+          ok: false,
+          code: 'category_mismatch',
+          message,
+          meta: { detectedScene: scene, category: categoryLabel },
+          bestBlock,
+          bestAllow,
+          allowedScore,
+        };
+      }
     }
 
     return { ok: true, bestBlock, bestAllow };
