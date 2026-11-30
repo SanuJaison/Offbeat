@@ -46,6 +46,17 @@ function positiveInteger(name, fallback, { max } = {}) {
   return value;
 }
 
+function decimal(name, fallback, { min = 0, max = 1 } = {}) {
+  const raw = read(name);
+  if (!raw) return fallback;
+
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < min || value > max) {
+    fail(`${name} must be a number between ${min} and ${max}.`);
+  }
+  return value;
+}
+
 const nodeEnv = read('NODE_ENV') || 'development';
 
 export const env = {
@@ -58,6 +69,18 @@ export const env = {
   refreshTokenSecret: secret('JWT_REFRESH_SECRET'),
   accessTokenTtl: read('ACCESS_TOKEN_TTL') || '15m',
   refreshTokenTtlDays: positiveInteger('REFRESH_TOKEN_TTL_DAYS', 30),
+
+  /**
+   * Local, free photo screening. The model is downloaded once on first use and
+   * cached; it runs on this machine, so photos are not sent to a third party
+   * beyond Cloudinary storage.
+   */
+  photoReview: {
+    enabled: read('PHOTO_REVIEW_ENABLED') !== 'false',
+    model: read('PHOTO_REVIEW_MODEL') || 'Xenova/clip-vit-base-patch32',
+    blockThreshold: decimal('PHOTO_REVIEW_BLOCK_THRESHOLD', 0.4),
+    allowThreshold: decimal('PHOTO_REVIEW_ALLOW_THRESHOLD', 0.18),
+  },
 
   cloudinary: {
     cloudName: read('CLOUDINARY_CLOUD_NAME') || '',

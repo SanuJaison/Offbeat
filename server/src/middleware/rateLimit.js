@@ -28,3 +28,16 @@ export const uploadLimiter = rateLimit({
     code: 'rate_limited',
   },
 });
+
+/** Stops one account or IP from filling the map with spots. */
+export const createPlaceLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'You have added a lot of places today. Try again in an hour.',
+    code: 'rate_limited',
+  },
+});

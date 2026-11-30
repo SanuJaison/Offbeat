@@ -24,6 +24,7 @@ export const palettes = {
     onAccent: '#FFFFFF',
     scrim: 'rgba(9, 8, 6, 0.55)',
     overlay: 'rgba(9, 8, 6, 0.94)',
+    onOverlay: '#FFFFFF',
     shadow: 'rgba(22, 19, 15, 0.14)',
   },
   dark: {
@@ -47,6 +48,7 @@ export const palettes = {
     onAccent: '#1A0D09',
     scrim: 'rgba(0, 0, 0, 0.65)',
     overlay: 'rgba(0, 0, 0, 0.96)',
+    onOverlay: '#FFFFFF',
     shadow: 'rgba(0, 0, 0, 0.6)',
   },
 };

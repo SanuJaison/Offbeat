@@ -4,10 +4,11 @@ import path from 'node:path';
 
 import { cloudinary, cloudinaryConfigured } from '../config/cloudinary.js';
 import { env } from '../config/env.js';
-import { avatarsDir, UPLOADS_URL_PREFIX } from '../config/paths.js';
+import { avatarsDir, placesDir, uploadsRoot, UPLOADS_URL_PREFIX } from '../config/paths.js';
 import { ApiError } from '../utils/ApiError.js';
 
-export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_AVATAR_BYTES = MAX_IMAGE_BYTES;
 
 /**
  * File types are decided by magic bytes, not by the client's Content-Type,
@@ -40,27 +41,32 @@ export function detectImageType(buffer) {
 }
 
 /** Throws a field error the app can show next to the picker. */
-export function assertAvatarImage(buffer) {
+export function assertImage(buffer, { field = 'image' } = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-    throw ApiError.validation({ avatar: 'Choose an image to upload' });
+    throw ApiError.validation({ [field]: 'Choose an image to upload' });
   }
-  if (buffer.length > MAX_AVATAR_BYTES) {
-    throw ApiError.validation({ avatar: 'Images must be 5 MB or smaller' });
+  if (buffer.length > MAX_IMAGE_BYTES) {
+    throw ApiError.validation({ [field]: 'Images must be 5 MB or smaller' });
   }
 
   const type = detectImageType(buffer);
   if (!type) {
-    throw ApiError.validation({ avatar: 'Use a JPEG, PNG or WebP image' });
+    throw ApiError.validation({ [field]: 'Use a JPEG, PNG or WebP image' });
   }
   return type;
 }
 
-function uploadToCloudinary(buffer, userId) {
+/** Kept as a named alias because the avatar flow reads better with it. */
+export function assertAvatarImage(buffer) {
+  return assertImage(buffer, { field: 'avatar' });
+}
+
+function uploadToCloudinary(buffer, { folder, publicId }) {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: 'offbeat/avatars',
-        public_id: `${userId}-${Date.now()}`,
+        folder,
+        public_id: publicId,
         resource_type: 'image',
         overwrite: false,
       },
@@ -71,23 +77,21 @@ function uploadToCloudinary(buffer, userId) {
 }
 
 /**
- * Stores an avatar and returns `{ url, publicId }` in the shape the User model uses.
- * Cloudinary when configured, local disk otherwise.
+ * Stores an image and returns `{ url, publicId }`. Cloudinary when configured,
+ * local disk otherwise. Stored URLs stay relative so no machine's LAN address
+ * is ever baked into the database.
  */
-export async function storeAvatar(buffer, userId) {
-  const type = assertAvatarImage(buffer);
+async function storeImage(buffer, { userId, folder, localDir, urlPrefix, field }) {
+  const type = assertImage(buffer, { field });
+  const id = `${userId}-${randomUUID()}`;
 
   if (cloudinaryConfigured) {
     try {
-      const result = await uploadToCloudinary(buffer, userId);
+      const result = await uploadToCloudinary(buffer, { folder, publicId: id });
       return { url: result.secure_url, publicId: result.public_id };
     } catch (error) {
       // A configured-but-broken key must never silently pass in production.
-      console.error(
-        '[storage] Cloudinary upload failed:',
-        error.http_code ?? '',
-        error.message,
-      );
+      console.error('[storage] Cloudinary upload failed:', error.http_code ?? '', error.message);
 
       if (env.isProduction) {
         throw new ApiError(502, 'Photo uploads are temporarily unavailable. Please try again later.', {
@@ -96,35 +100,58 @@ export async function storeAvatar(buffer, userId) {
       }
 
       console.warn(
-        '[storage] Development fallback: saving this avatar to local disk. Fix the Cloudinary key to use Cloudinary.',
+        '[storage] Development fallback: saving this image to local disk. Fix the Cloudinary key to use Cloudinary.',
       );
     }
   }
 
-  await mkdir(avatarsDir, { recursive: true });
-  const filename = `${userId}-${randomUUID()}.${type.ext}`;
-  await writeFile(path.join(avatarsDir, filename), buffer);
-  return { url: `${UPLOADS_URL_PREFIX}/avatars/${filename}`, publicId: filename };
+  await mkdir(localDir, { recursive: true });
+  const filename = `${id}.${type.ext}`;
+  await writeFile(path.join(localDir, filename), buffer);
+  return { url: `${urlPrefix}/${filename}`, publicId: filename };
+}
+
+export function storeAvatar(buffer, userId) {
+  return storeImage(buffer, {
+    userId,
+    folder: 'offbeat/avatars',
+    localDir: avatarsDir,
+    urlPrefix: `${UPLOADS_URL_PREFIX}/avatars`,
+    field: 'avatar',
+  });
+}
+
+export function storePlacePhoto(buffer, userId) {
+  return storeImage(buffer, {
+    userId,
+    folder: 'offbeat/places',
+    localDir: placesDir,
+    urlPrefix: `${UPLOADS_URL_PREFIX}/places`,
+    field: 'photos',
+  });
 }
 
 /**
- * Best-effort removal of a replaced avatar. Never throws: a failed cleanup must
+ * Best-effort removal of a replaced image. Never throws: a failed cleanup must
  * not fail the upload that already succeeded.
  */
-export async function deleteAvatar(avatar) {
-  if (!avatar?.url) return;
+export async function deleteImage(image) {
+  if (!image?.url) return;
 
   try {
-    if (avatar.url.startsWith(`${UPLOADS_URL_PREFIX}/`)) {
-      // basename() keeps a hostile stored value from escaping the avatars folder.
-      await unlink(path.join(avatarsDir, path.basename(avatar.url)));
+    if (image.url.startsWith(`${UPLOADS_URL_PREFIX}/`)) {
+      const relative = path.normalize(image.url.slice(UPLOADS_URL_PREFIX.length + 1));
+      // Keep a hostile stored value from escaping the uploads folder.
+      if (!relative.startsWith('..') && !path.isAbsolute(relative)) {
+        await unlink(path.join(uploadsRoot, relative));
+      }
       return;
     }
 
-    if (cloudinaryConfigured && avatar.publicId) {
-      await cloudinary.uploader.destroy(avatar.publicId, { resource_type: 'image' });
+    if (cloudinaryConfigured && image.publicId) {
+      await cloudinary.uploader.destroy(image.publicId, { resource_type: 'image' });
     }
   } catch (error) {
-    console.warn('[storage] could not delete the previous avatar:', error.message);
+    console.warn('[storage] could not delete the previous image:', error.message);
   }
 }

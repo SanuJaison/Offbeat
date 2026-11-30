@@ -2,7 +2,7 @@ import app from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/db.js';
 import { User } from '../src/models/User.js';
 import { RefreshToken } from '../src/models/RefreshToken.js';
-import { deleteAvatar } from '../src/services/storage.service.js';
+import { deleteImage } from '../src/services/storage.service.js';
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run the smoke test against a production environment.');
@@ -213,7 +213,7 @@ try {
     console.log('cleanup: removed test account');
   }
   for (const avatar of storedAvatars) {
-    await deleteAvatar(avatar);
+    await deleteImage(avatar);
   }
   if (storedAvatars.length > 0) console.log('cleanup: removed uploaded media');
   server.close();

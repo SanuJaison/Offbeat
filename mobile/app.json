@@ -29,6 +29,12 @@
       "expo-image",
       "expo-font",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Offbeat uses your location to pin the place you are adding."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",

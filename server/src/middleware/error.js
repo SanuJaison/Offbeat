@@ -63,10 +63,15 @@ export function errorHandler(err, req, res, next) {
   // Multer upload limits
   if (err.name === 'MulterError') {
     const tooLarge = err.code === 'LIMIT_FILE_SIZE';
+    const tooMany = err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT';
     statusCode = tooLarge ? 413 : 400;
     code = 'upload_error';
-    message = tooLarge ? 'Images must be 5 MB or smaller' : 'That upload could not be accepted';
-    fields = { avatar: message };
+    message = tooLarge
+      ? 'Images must be 5 MB or smaller'
+      : tooMany && err.field === 'photos'
+        ? 'You can add up to 4 photos'
+        : 'That upload could not be accepted';
+    fields = { [err.field || 'file']: message };
   }
 
   if (statusCode >= 500) {

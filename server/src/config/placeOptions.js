@@ -49,4 +49,5 @@ export const BUDGET_KEYS = BUDGETS.map((budget) => budget.key);
 export const ENVIRONMENT_KEYS = ENVIRONMENTS.map((environment) => environment.key);
 export const MOOD_KEYS = MOODS.map((mood) => mood.key);
 
-export const MAX_PLACE_PHOTOS = 6;
+export const MAX_PLACE_PHOTOS = 4;
+export const MAX_PLACE_MOODS = 5;

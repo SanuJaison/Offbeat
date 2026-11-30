@@ -1,8 +1,11 @@
-import { ActivityIndicator, Linking, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 
 import { getErrorMessage } from '../../src/api/errors';
+import { resolveMediaUrl } from '../../src/api/media';
 import { PlaceCover } from '../../src/components/places/PlaceCover';
 import { BackHeader } from '../../src/components/ui/BackHeader';
 import { Badge } from '../../src/components/ui/Badge';
@@ -10,6 +13,7 @@ import { Banner } from '../../src/components/ui/Banner';
 import { Button } from '../../src/components/ui/Button';
 import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
+import { ImageViewer } from '../../src/components/ui/ImageViewer';
 import { Screen } from '../../src/components/ui/Screen';
 import { Text } from '../../src/components/ui/Text';
 import { usePlace, usePlaceOptions } from '../../src/hooks/usePlaces';
@@ -29,6 +33,11 @@ export default function PlaceDetailScreen() {
   const placeQuery = usePlace(slug);
   const optionsQuery = usePlaceOptions();
   const place = placeQuery.data;
+  const [viewerUri, setViewerUri] = useState(null);
+
+  const photoUris = (place?.photos ?? [])
+    .map((photo) => resolveMediaUrl(photo.url))
+    .filter(Boolean);
 
   const categoryLabel =
     optionsQuery.data?.categories?.find((item) => item.key === place?.category)?.label ??
@@ -92,9 +101,15 @@ export default function PlaceDetailScreen() {
     <Screen scroll>
       <BackHeader title={place.area || 'Place'} />
 
-      <View style={{ marginTop: spacing.lg, borderRadius: radius.lg, overflow: 'hidden' }}>
+      <Pressable
+        disabled={photoUris.length === 0}
+        onPress={() => setViewerUri(photoUris[0])}
+        accessibilityRole={photoUris.length > 0 ? 'imagebutton' : undefined}
+        accessibilityLabel={photoUris.length > 0 ? 'View place photo' : undefined}
+        style={{ marginTop: spacing.lg, borderRadius: radius.lg, overflow: 'hidden' }}
+      >
         <PlaceCover place={place} height={230} />
-      </View>
+      </Pressable>
 
       <Text variant="overline" tone="inkMuted" style={{ marginTop: spacing.xl }}>
         {[categoryLabel, place.city].filter(Boolean).join(' · ')}
@@ -112,6 +127,30 @@ export default function PlaceDetailScreen() {
 
       {place.description ? (
         <Text style={{ marginTop: spacing.xl }}>{place.description}</Text>
+      ) : null}
+
+      {photoUris.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: spacing.sm, paddingTop: spacing.md, paddingRight: spacing.sm }}
+        >
+          {photoUris.slice(1).map((uri, index) => (
+            <Pressable
+              key={uri}
+              onPress={() => setViewerUri(uri)}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={`View photo ${index + 2}`}
+            >
+              <Image
+                source={{ uri }}
+                style={{ width: 84, height: 84, borderRadius: radius.md }}
+                contentFit="cover"
+                transition={120}
+              />
+            </Pressable>
+          ))}
+        </ScrollView>
       ) : null}
 
       {place.moods?.length > 0 ? (
@@ -151,6 +190,13 @@ export default function PlaceDetailScreen() {
           Part of the Offbeat Calicut guide.
         </Text>
       )}
+
+      <ImageViewer
+        visible={Boolean(viewerUri)}
+        uri={viewerUri}
+        onClose={() => setViewerUri(null)}
+        accessibilityLabel="Place photo"
+      />
     </Screen>
   );
 }

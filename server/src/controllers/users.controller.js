@@ -1,6 +1,6 @@
 import { INTERESTS } from '../config/interests.js';
 import { User } from '../models/User.js';
-import { deleteAvatar, storeAvatar } from '../services/storage.service.js';
+import { deleteImage, storeAvatar } from '../services/storage.service.js';
 import { ApiError } from '../utils/ApiError.js';
 
 // Everything a stranger is allowed to see. `email` is select:false in the schema,
@@ -56,11 +56,11 @@ export async function uploadMyAvatar(req, res) {
     await user.save();
   } catch (error) {
     // The save failed, so the new asset would otherwise be orphaned.
-    await deleteAvatar(stored);
+    await deleteImage(stored);
     throw error;
   }
 
-  await deleteAvatar(previous);
+  await deleteImage(previous);
 
   res.status(201).json({ success: true, data: { user } });
 }

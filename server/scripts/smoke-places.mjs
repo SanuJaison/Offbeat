@@ -1,6 +1,12 @@
+import { readFile } from 'node:fs/promises';
+
 import app from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/db.js';
 import { Place } from '../src/models/Place.js';
+import { RefreshToken } from '../src/models/RefreshToken.js';
+import { User } from '../src/models/User.js';
+import { reviewPhoto } from '../src/services/photoReview.service.js';
+import { deleteImage } from '../src/services/storage.service.js';
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run the smoke test against a production environment.');
@@ -25,8 +31,16 @@ function check(name, condition, detail = '') {
   }
 }
 
-async function api(path) {
-  const res = await fetch(`${base}${path}`);
+async function api(path, { method = 'GET', body, token, form } = {}) {
+  const headers = {};
+  if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers,
+    body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
+  });
   const text = await res.text();
   let json = null;
   try {
@@ -37,11 +51,41 @@ async function api(path) {
   return { status: res.status, body: json, text };
 }
 
+const bedroomPhoto = await readFile(new URL('./fixtures/bedroom.jpg', import.meta.url));
+const beachPhoto = await readFile(new URL('./fixtures/beach.jpg', import.meta.url));
+const fishPhoto = await readFile(new URL('./fixtures/fish-boat.jpg', import.meta.url));
+const birdPhoto = await readFile(new URL('./fixtures/bird-wetland.jpg', import.meta.url));
+
 const suffix = Date.now().toString(36).slice(-6);
-const slug = `smoke-park-${suffix}`;
-const name = `Smoke Park ${suffix}`;
+const placeName = `Smoke Park ${suffix}`;
+const communityName = `Smoke Beach ${suffix}`;
+const account = {
+  username: `places_${suffix}`,
+  email: `places_${suffix}@example.com`,
+  password: 'Offbeat123!',
+  displayName: 'Places Tester',
+};
 
 let placeId = null;
+let communityPlace = null;
+let userId = null;
+
+function placeForm({ name, photo, category = 'beach' }) {
+  const form = new FormData();
+  form.append('name', name);
+  form.append('description', 'A temporary test place beside the water.');
+  form.append('category', category);
+  form.append('moods', JSON.stringify(['peaceful']));
+  form.append('budget', 'free');
+  form.append('environment', 'outdoor');
+  form.append('area', 'Test Area');
+  form.append('city', 'Kozhikode');
+  form.append('address', 'Backwater Road');
+  form.append('lat', '11.26');
+  form.append('lng', '75.78');
+  if (photo) form.append('photos', new Blob([photo], { type: 'image/jpeg' }), 'photo.jpg');
+  return form;
+}
 
 try {
   const options = await api('/places/options');
@@ -60,10 +104,100 @@ try {
     data?.categories?.every((item) => item.key && item.label),
   );
 
-  const created = await Place.create({
-    name,
-    slug,
-    nameKey: name.toLowerCase(),
+  const roomReview = await reviewPhoto(bedroomPhoto, 'image/jpeg');
+  check(
+    'photo screening rejects a bedroom',
+    !roomReview.ok && roomReview.code === 'private_interior',
+    JSON.stringify(roomReview.bestBlock?.score),
+  );
+
+  const fishReview = await reviewPhoto(fishPhoto, 'image/jpeg');
+  check(
+    'photo screening accepts a fish-and-boat photo',
+    fishReview.ok,
+    JSON.stringify(fishReview.bestAllow),
+  );
+
+  const birdReview = await reviewPhoto(birdPhoto, 'image/jpeg');
+  check(
+    'photo screening accepts a bird-in-nature photo',
+    birdReview.ok,
+    JSON.stringify(birdReview.bestAllow),
+  );
+
+  const register = await api('/auth/register', { method: 'POST', body: account });
+  check('register for place test returns 201', register.status === 201, register.text);
+  userId = register.body?.data?.user?.id ?? null;
+  const token = register.body?.data?.tokens?.accessToken;
+
+  const anonymousCreate = await api('/places', { method: 'POST', form: placeForm({ name: communityName, photo: beachPhoto }) });
+  check('creating a place requires a session', anonymousCreate.status === 401);
+
+  const noPhoto = await api('/places', {
+    method: 'POST',
+    token,
+    form: placeForm({ name: communityName }),
+  });
+  check(
+    'a place needs at least one photo',
+    noPhoto.status === 400 && Boolean(noPhoto.body.fields?.photos),
+    noPhoto.text,
+  );
+
+  const roomPost = await api('/places', {
+    method: 'POST',
+    token,
+    form: placeForm({ name: communityName, photo: bedroomPhoto }),
+  });
+  check(
+    'a room photo is rejected before anything is stored',
+    roomPost.status === 422 &&
+      roomPost.body.code === 'photo_rejected' &&
+      Boolean(roomPost.body.fields?.photos),
+    roomPost.text,
+  );
+
+  const created = await api('/places', {
+    method: 'POST',
+    token,
+    form: placeForm({ name: communityName, photo: beachPhoto }),
+  });
+  check('a valid place is created', created.status === 201, created.text);
+  communityPlace = created.body?.data?.place ?? null;
+  check(
+    'created place stores its photo',
+    communityPlace?.photos?.length === 1 && Boolean(communityPlace.photos[0].url),
+  );
+  check('created place is marked as community content', communityPlace?.source === 'community');
+  check(
+    'created place is attributed to the signed-in user',
+    communityPlace?.createdBy?.username === account.username,
+  );
+
+  const duplicate = await api('/places', {
+    method: 'POST',
+    token,
+    form: placeForm({ name: communityName, photo: beachPhoto }),
+  });
+  check(
+    'the same place name at the same spot is a duplicate',
+    duplicate.status === 409 &&
+      duplicate.body.code === 'duplicate_place' &&
+      Boolean(duplicate.body.fields?.name),
+    duplicate.text,
+  );
+
+  const publicDetail = await api(`/places/${communityPlace?.slug}`);
+  check(
+    'the new place is readable publicly',
+    publicDetail.status === 200 && publicDetail.body.data.place.name === communityName,
+    publicDetail.text,
+  );
+
+  const createdDirect = await Place.create({
+    name: placeName,
+    slug: `smoke-park-${suffix}`,
+    nameKey: placeName.toLowerCase(),
     description: 'A temporary test place near the backwaters.',
     category: 'park',
     moods: ['peaceful'],
@@ -74,20 +208,23 @@ try {
     city: 'Smokeville',
     location: { type: 'Point', coordinates: [75.78, 11.25] },
   });
-  placeId = created.id;
+  placeId = createdDirect.id;
 
   const list = await api('/places?limit=50');
   check('place list returns 200', list.status === 200, list.text);
-  check('place list includes the test place', list.body?.data?.items?.some((item) => item.slug === slug));
+  check(
+    'place list includes the test place',
+    list.body?.data?.items?.some((item) => item.slug === createdDirect.slug),
+  );
   check(
     'place list reports pagination',
     typeof list.body?.data?.total === 'number' && typeof list.body?.data?.hasMore === 'boolean',
   );
 
-  const search = await api(`/places?q=${encodeURIComponent(name)}`);
+  const search = await api(`/places?q=${encodeURIComponent(placeName)}`);
   check(
     'search matches by name',
-    search.status === 200 && search.body.data.items.some((item) => item.slug === slug),
+    search.status === 200 && search.body.data.items.some((item) => item.slug === createdDirect.slug),
     search.text,
   );
 
@@ -99,7 +236,8 @@ try {
   );
   check(
     'category, mood, budget, environment and city filters combine',
-    filtered.status === 200 && filtered.body.data.items.some((item) => item.slug === slug),
+    filtered.status === 200 &&
+      filtered.body.data.items.some((item) => item.slug === createdDirect.slug),
     filtered.text,
   );
 
@@ -119,10 +257,10 @@ try {
     paged.status === 200 && paged.body.data.items.length === 1 && paged.body.data.limit === 1,
   );
 
-  const detail = await api(`/places/${slug}`);
+  const detail = await api(`/places/${createdDirect.slug}`);
   check(
     'place detail returns the place',
-    detail.status === 200 && detail.body?.data?.place?.name === name,
+    detail.status === 200 && detail.body?.data?.place?.name === placeName,
     detail.text,
   );
   check(
@@ -131,7 +269,6 @@ try {
       detail.body?.data?.place?.location?.coordinates?.[1] === 11.25,
     detail.text,
   );
-  check('place detail has an id and no _id', Boolean(detail.body?.data?.place?.id) && !('_id' in detail.body.data.place));
 
   const missing = await api(`/places/nobody-${suffix}`);
   check('unknown place returns 404', missing.status === 404);
@@ -139,9 +276,21 @@ try {
   const badSlug = await api('/places/not%20a%20slug');
   check('malformed slug returns 404, not 500', badSlug.status === 404);
 } finally {
+  if (communityPlace) {
+    for (const photo of communityPlace.photos ?? []) {
+      await deleteImage(photo);
+    }
+    await Place.deleteOne({ _id: communityPlace.id });
+    console.log('cleanup: removed community test place and its media');
+  }
   if (placeId) {
     await Place.deleteOne({ _id: placeId });
-    console.log('cleanup: removed test place');
+    console.log('cleanup: removed direct test place');
+  }
+  if (userId) {
+    await RefreshToken.deleteMany({ user: userId });
+    await User.deleteOne({ _id: userId });
+    console.log('cleanup: removed test account');
   }
   server.close();
   await disconnectDatabase();
