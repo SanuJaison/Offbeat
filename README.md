@@ -35,6 +35,27 @@ The API is served under `http://localhost:4000/api`. Check it with:
 Invoke-RestMethod http://localhost:4000/api/health
 ```
 
+### Verify authentication
+
+```powershell
+npm run smoke
+```
+
+Runs 26 end-to-end checks against the configured database (registration, duplicate handling,
+login, token rotation, replay detection, logout, validation) and deletes the test account
+afterwards. It refuses to run when `NODE_ENV=production`.
+
+## Current API
+
+| Method | Endpoint | Auth | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/register` | - | `201`, returns the user and a token pair |
+| `POST` | `/api/auth/login` | - | Rate limited, generic error message |
+| `POST` | `/api/auth/refresh` | - | Rotates the refresh token |
+| `POST` | `/api/auth/logout` | - | Revokes the refresh token, `204` |
+| `GET` | `/api/auth/me` | Bearer | Owner only, includes email |
+| `GET` | `/api/health` | - | Process and dependency status |
+
 ## Environment variables
 
 All secrets live in `server/.env`, which is git-ignored. `server/.env.example` documents
@@ -95,10 +116,16 @@ server/src
 ## Roadmap
 
 - [x] Phase 1, steps 1-2: repository, backend foundation, health check
-- [ ] Phase 1, steps 3-4: models and authentication
+- [x] Phase 1, steps 3-4: models and authentication
 - [ ] Phase 1, steps 5-7: mobile shell, design system, profiles
 - [ ] Phase 2: place discovery
 - [ ] Phase 3: social features
 - [ ] Phase 4: experiences and reputation
 - [ ] Phase 5: collections, notifications, messaging
 - [ ] Phase 6: polish and testing
+
+## Design
+
+The UI direction, colour tokens for light/dark themes, type scale and mood palette are
+documented in [`docs/design-system.md`](docs/design-system.md). Components must read
+colours from the theme; hardcoded hex values are not allowed.
