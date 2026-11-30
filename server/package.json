@@ -1,0 +1,24 @@
+{
+  "name": "offbeat-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offbeat REST API",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "mongoose": "^9.13.1",
+    "morgan": "^1.12.1"
+  }
+}
