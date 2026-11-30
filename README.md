@@ -162,7 +162,7 @@ mobile
 - [x] Phase 1, steps 3-4: models and authentication
 - [x] Phase 1, steps 5-6: Expo shell, design system, auth flow
 - [ ] Phase 1, step 7: profile editing and avatar upload
-- [ ] Phase 2: place discovery
+- [ ] Phase 2: place discovery (Calicut seed content)
 - [ ] Phase 3: social features
 - [ ] Phase 4: experiences and reputation
 - [ ] Phase 5: collections, notifications, messaging
