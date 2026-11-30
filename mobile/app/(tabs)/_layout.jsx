@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
-import { Redirect, Tabs } from 'expo-router';
+import { Redirect, Tabs, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../../src/auth/AuthContext';
 import { LoadingScreen } from '../../src/components/LoadingScreen';
+import { saveLastTab, TAB_ROUTES } from '../../src/navigation/lastTab';
 import { useTheme } from '../../src/theme';
 
 const TABS = [
@@ -17,6 +19,12 @@ const TABS = [
 export default function TabsLayout() {
   const { status } = useAuth();
   const { colors, fonts } = useTheme();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    const name = pathname.split('/').filter(Boolean)[0];
+    if (TAB_ROUTES.includes(name)) saveLastTab(name);
+  }, [pathname]);
 
   if (status === 'loading') return <LoadingScreen />;
   if (status === 'signedOut') return <Redirect href="/sign-in" />;

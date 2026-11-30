@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
 import { getErrorMessage, getFieldErrors } from '../src/api/errors';
@@ -10,6 +9,7 @@ import { updateProfile, uploadAvatar } from '../src/api/users.api';
 import { useAuth } from '../src/auth/AuthContext';
 import { LoadingScreen } from '../src/components/LoadingScreen';
 import { Avatar } from '../src/components/ui/Avatar';
+import { BackHeader } from '../src/components/ui/BackHeader';
 import { Banner } from '../src/components/ui/Banner';
 import { Button } from '../src/components/ui/Button';
 import { Chip } from '../src/components/ui/Chip';
@@ -115,31 +115,7 @@ export default function EditProfileScreen() {
 
   return (
     <Screen scroll>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing.sm,
-          marginTop: spacing.sm,
-        }}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          hitSlop={10}
-          onPress={() => router.back()}
-          style={{
-            width: 44,
-            height: 44,
-            marginLeft: -spacing.sm,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Ionicons name="chevron-back" size={26} color={colors.ink} />
-        </Pressable>
-        <Text variant="title">Edit profile</Text>
-      </View>
+      <BackHeader title="Edit profile" />
 
       <View style={{ alignItems: 'center', marginTop: spacing.xl, gap: spacing.md }}>
         <Avatar uri={previewUri} name={user.displayName} size={104} />

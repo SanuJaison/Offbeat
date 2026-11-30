@@ -23,6 +23,7 @@ export const palettes = {
     onInk: '#FBF7F0',
     onAccent: '#FFFFFF',
     scrim: 'rgba(9, 8, 6, 0.55)',
+    overlay: 'rgba(9, 8, 6, 0.94)',
     shadow: 'rgba(22, 19, 15, 0.14)',
   },
   dark: {
@@ -45,6 +46,7 @@ export const palettes = {
     onInk: '#121014',
     onAccent: '#1A0D09',
     scrim: 'rgba(0, 0, 0, 0.65)',
+    overlay: 'rgba(0, 0, 0, 0.96)',
     shadow: 'rgba(0, 0, 0, 0.6)',
   },
 };

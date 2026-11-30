@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { resolveMediaUrl } from '../../src/api/media';
@@ -9,6 +9,7 @@ import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
 import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
+import { ImageViewer } from '../../src/components/ui/ImageViewer';
 import { Screen } from '../../src/components/ui/Screen';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
 import { Section } from '../../src/components/ui/Section';
@@ -30,8 +31,11 @@ export default function ProfileScreen() {
   const { colors, spacing, radius, mode, scheme, setThemeMode } = useTheme();
   const { data: interests } = useInterests();
   const [signingOut, setSigningOut] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   if (!user) return null;
+
+  const avatarUri = resolveMediaUrl(user.avatar?.url);
 
   const stats = [
     { label: 'Reputation', value: user.reputationScore ?? 0 },
@@ -60,7 +64,14 @@ export default function ProfileScreen() {
           marginTop: spacing.xxl,
         }}
       >
-        <Avatar uri={resolveMediaUrl(user.avatar?.url)} name={user.displayName} size={76} />
+        <Pressable
+          accessibilityRole="imagebutton"
+          accessibilityLabel={avatarUri ? 'View profile photo' : 'Profile photo'}
+          disabled={!avatarUri}
+          onPress={() => setPhotoOpen(true)}
+        >
+          <Avatar uri={avatarUri} name={user.displayName} size={76} />
+        </Pressable>
 
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="title" numberOfLines={1}>
@@ -169,6 +180,13 @@ export default function ProfileScreen() {
       <Text variant="caption" tone="inkFaint" align="center" style={{ marginTop: spacing.lg }}>
         Offbeat {APP_VERSION}
       </Text>
+
+      <ImageViewer
+        visible={photoOpen}
+        uri={avatarUri}
+        onClose={() => setPhotoOpen(false)}
+        accessibilityLabel="Profile photo"
+      />
     </Screen>
   );
 }

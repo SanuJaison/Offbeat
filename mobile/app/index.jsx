@@ -1,12 +1,32 @@
+import { useEffect, useState } from 'react';
 import { Redirect } from 'expo-router';
 
 import { useAuth } from '../src/auth/AuthContext';
 import { LoadingScreen } from '../src/components/LoadingScreen';
+import { loadLastTab } from '../src/navigation/lastTab';
 
 export default function Index() {
   const { status } = useAuth();
+  const [target, setTarget] = useState(null);
 
-  if (status === 'loading') return <LoadingScreen />;
+  useEffect(() => {
+    let active = true;
 
-  return <Redirect href={status === 'signedIn' ? '/discover' : '/sign-in'} />;
+    if (status === 'signedIn') {
+      // Reloading the app should return to the tab you were on, not always Home.
+      loadLastTab().then((tab) => {
+        if (active) setTarget(tab ? `/${tab}` : '/discover');
+      });
+    } else if (status === 'signedOut') {
+      setTarget('/sign-in');
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [status]);
+
+  if (status === 'loading' || !target) return <LoadingScreen />;
+
+  return <Redirect href={target} />;
 }
