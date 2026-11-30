@@ -11,7 +11,7 @@ This repository contains two apps:
 | Folder | What it is | Stack |
 | --- | --- | --- |
 | `server/` | REST API | Node.js, Express, MongoDB, Mongoose, JWT |
-| `mobile/` | Mobile app (added in Phase 1, step 5) | Expo, Expo Router, React Native |
+| `mobile/` | Mobile app | Expo, Expo Router, React Native |
 
 ## Requirements
 
@@ -55,6 +55,38 @@ afterwards. It refuses to run when `NODE_ENV=production`.
 | `POST` | `/api/auth/logout` | - | Revokes the refresh token, `204` |
 | `GET` | `/api/auth/me` | Bearer | Owner only, includes email |
 | `GET` | `/api/health` | - | Process and dependency status |
+
+## Run the mobile app
+
+```powershell
+cd mobile
+npm install
+Copy-Item .env.example .env
+npx expo start
+```
+
+Scan the QR code with Expo Go on Android, or the Camera app on iOS. The phone and this
+computer must be on the same Wi-Fi.
+
+`mobile/.env` must point at the API through the computer's LAN address, for example
+`EXPO_PUBLIC_API_URL=http://192.168.5.81:4000/api`. `npm run dev` in `server/` prints the
+addresses to use. Metro inlines `EXPO_PUBLIC_*` values at bundle time, so restart with
+`npx expo start -c` after changing that file.
+
+If the phone cannot reach the API while the browser can, allow Node through Windows
+Firewall by running this in an administrator PowerShell:
+
+```powershell
+New-NetFirewallRule -DisplayName "Offbeat API 4000" -Direction Inbound -Protocol TCP -LocalPort 4000 -Action Allow
+```
+
+### What works in the app today
+
+- System, light and dark themes, switchable in Profile → Appearance.
+- Sign up and sign in against the real API, with inline field errors.
+- Sessions kept in the device keychain and refreshed automatically when an access token expires.
+- Profile backed by real data: rank, reputation, follower and following counts.
+- Discover, Explore, Create and Messages are deliberate placeholders for Phases 2, 3 and 5.
 
 ## Environment variables
 
@@ -111,13 +143,25 @@ server/src
 ├─ services/    business rules reused across controllers
 ├─ middleware/  auth, validation, error handling, rate limiting
 └─ utils/       small shared helpers
+
+mobile
+├─ app/         Expo Router routes only
+│  ├─ (auth)/   sign-in, sign-up
+│  └─ (tabs)/   discover, explore, create, messages, profile
+└─ src/
+   ├─ api/      axios client, endpoints, error translation
+   ├─ auth/     session context and secure token storage
+   ├─ components/  reusable UI, no screen-specific logic
+   ├─ theme/    light and dark palettes, type scale, moods
+   └─ utils/    validation helpers
 ```
 
 ## Roadmap
 
 - [x] Phase 1, steps 1-2: repository, backend foundation, health check
 - [x] Phase 1, steps 3-4: models and authentication
-- [ ] Phase 1, steps 5-7: mobile shell, design system, profiles
+- [x] Phase 1, steps 5-6: Expo shell, design system, auth flow
+- [ ] Phase 1, step 7: profile editing and avatar upload
 - [ ] Phase 2: place discovery
 - [ ] Phase 3: social features
 - [ ] Phase 4: experiences and reputation
