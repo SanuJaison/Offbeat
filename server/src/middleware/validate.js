@@ -21,3 +21,25 @@ export function validate(schema) {
     return next();
   };
 }
+
+/**
+ * Query strings are read-only in Express 5, so cleaned values go on
+ * `req.validatedQuery` instead of overwriting `req.query`.
+ */
+export function validateQuery(schema) {
+  return (req, res, next) => {
+    const result = schema.safeParse(req.query);
+
+    if (!result.success) {
+      const fields = {};
+      for (const issue of result.error.issues) {
+        const key = issue.path.length > 0 ? issue.path.join('.') : 'query';
+        if (!fields[key]) fields[key] = issue.message;
+      }
+      return next(ApiError.validation(fields));
+    }
+
+    req.validatedQuery = result.data;
+    return next();
+  };
+}

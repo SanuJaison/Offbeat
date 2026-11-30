@@ -41,13 +41,25 @@ Invoke-RestMethod http://localhost:4000/api/health
 npm run smoke
 ```
 
-Runs 46 end-to-end checks against the configured database and deletes everything it creates.
+Runs 62 end-to-end checks against the configured database and deletes everything it creates.
 The auth suite covers registration, duplicate handling, login, token rotation, replay
 detection, logout and validation. The profile suite covers profile updates, the interest
 catalog, public profiles (no email), avatar upload, avatar replacement, magic-byte
-rejection of fake images and the 5 MB limit. It refuses to run when `NODE_ENV=production`.
+rejection of fake images and the 5 MB limit. The places suite covers the catalogue,
+search, every filter, pagination, GeoJSON order and safe handling of bad input. It
+refuses to run when `NODE_ENV=production`.
 
-Run one suite with `npm run smoke:auth` or `npm run smoke:profile`.
+Run one suite with `npm run smoke:auth`, `npm run smoke:profile` or `npm run smoke:places`.
+
+### Seed the Calicut guide
+
+```powershell
+npm run seed:places
+```
+
+Upserts 10 real Kozhikode places by slug and never touches community-created places.
+Running it again is safe. Seed photos are empty on purpose: the app renders a
+category cover until someone adds a real photo.
 
 ## Current API
 
@@ -62,6 +74,9 @@ Run one suite with `npm run smoke:auth` or `npm run smoke:profile`.
 | `GET` | `/api/users/:username` | - | Public profile, never includes email |
 | `PATCH` | `/api/users/me` | Bearer | Display name, bio (160), up to 10 interests |
 | `POST` | `/api/users/me/avatar` | Bearer | Multipart `avatar`, JPEG/PNG/WebP, 5 MB max |
+| `GET` | `/api/places/options` | - | Category, budget, environment and mood catalogues |
+| `GET` | `/api/places` | - | Search with `q`, `category`, `mood`, `budget`, `environment`, `city`, `page`, `limit` |
+| `GET` | `/api/places/:slug` | - | One place with GeoJSON coordinates and its contributor |
 | `GET` | `/api/health` | - | Process and dependency status |
 
 ## Run the mobile app
@@ -97,7 +112,11 @@ New-NetFirewallRule -DisplayName "Offbeat API 4000" -Direction Inbound -Protocol
 - Profile editing: display name, bio with a live counter, interest chips, and an avatar
   chosen from the photo library. Saved to the API, not just on the device.
 - Avatars are validated by magic bytes (not the file extension) and capped at 5 MB.
-- Discover, Explore, Create and Messages are deliberate placeholders for Phases 2, 3 and 5.
+- Tap your profile photo to open it full screen.
+- The app reopens on the tab you were last using, including after a Metro reload.
+- Explore is live: search the Calicut guide, filter by category and mood, and open a place
+  page with its story, address and an "Open in Maps" link.
+- Discover, spot posting and Messages are the remaining placeholders.
 
 ## Environment variables
 
@@ -147,24 +166,30 @@ Feeds use cursor pagination; simple lists use `page` and `limit`.
 
 ```
 server/src
-â”œâ”€ config/      environment, database, third-party clients
-â”œâ”€ models/      Mongoose schemas and indexes
-â”œâ”€ routes/      URL definitions only
-â”œâ”€ controllers/ request parsing and responses
-â”œâ”€ services/    business rules reused across controllers
-â”œâ”€ middleware/  auth, validation, error handling, rate limiting
-â””â”€ utils/       small shared helpers
+|-- config/      environment, database, third-party clients, catalogues
+|-- models/      Mongoose schemas and indexes
+|-- routes/      URL definitions only
+|-- controllers/ request parsing and responses
+|-- services/    business rules reused across controllers
+|-- middleware/  auth, validation, error handling, rate limiting
+|-- validators/  Zod schemas for bodies and query strings
+|-- scripts/     idempotent seeds and end-to-end smoke tests
+|-- utils/       small shared helpers
 
 mobile
-â”œâ”€ app/         Expo Router routes only
-â”‚  â”œâ”€ (auth)/   sign-in, sign-up
-â”‚  â””â”€ (tabs)/   discover, explore, create, messages, profile
-â””â”€ src/
-   â”œâ”€ api/      axios client, endpoints, error translation
-   â”œâ”€ auth/     session context and secure token storage
-   â”œâ”€ components/  reusable UI, no screen-specific logic
-   â”œâ”€ theme/    light and dark palettes, type scale, moods
-   â””â”€ utils/    validation helpers
+|-- app/         Expo Router routes only
+|   |-- (auth)/  sign-in, sign-up
+|   |-- (tabs)/  discover, explore, create, messages, profile
+|   |-- place/   place detail
+|   \-- edit-profile.jsx
+|-- src/
+    |-- api/         axios client, endpoints, error translation
+    |-- auth/        session context and secure token storage
+    |-- components/  reusable UI, shared shapes, place cards
+    |-- hooks/       react-query hooks and small utilities
+    |-- navigation/  last-tab persistence
+    |-- theme/       light and dark palettes, type scale, moods
+    \-- utils/       validation helpers
 ```
 
 ## Roadmap
@@ -174,7 +199,9 @@ mobile
 - [x] Phase 1, steps 5-6: Expo shell, design system, auth flow
 - [x] Phase 1, step 7: profile editing and avatar upload
 - [x] **Phase 1 complete**
-- [ ] Phase 2: place discovery (Calicut seed content)
+- [x] Phase 2, step 1: place model, Calicut seeds, Explore and place pages
+- [ ] Phase 2, step 2: spot posting with photos and duplicate checks
+- [ ] Phase 2, step 3: nearby search and the map decision
 - [ ] Phase 3: social features
 - [ ] Phase 4: experiences and reputation
 - [ ] Phase 5: collections, notifications, messaging

@@ -8,9 +8,11 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "smoke": "node scripts/smoke-auth.mjs && node scripts/smoke-profile.mjs",
+    "smoke": "node scripts/smoke-auth.mjs && node scripts/smoke-profile.mjs && node scripts/smoke-places.mjs",
     "smoke:auth": "node scripts/smoke-auth.mjs",
-    "smoke:profile": "node scripts/smoke-profile.mjs"
+    "smoke:profile": "node scripts/smoke-profile.mjs",
+    "smoke:places": "node scripts/smoke-places.mjs",
+    "seed:places": "node scripts/seed-places.mjs"
   },
   "engines": {
     "node": ">=20.0.0"
