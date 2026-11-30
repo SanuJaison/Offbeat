@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 
+import { resolveMediaUrl } from '../../src/api/media';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
+import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { Screen } from '../../src/components/ui/Screen';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
@@ -12,6 +15,7 @@ import { Section } from '../../src/components/ui/Section';
 import { SegmentedControl } from '../../src/components/ui/SegmentedControl';
 import { Text } from '../../src/components/ui/Text';
 import { APP_VERSION, RANK_LABELS } from '../../src/constants';
+import { labelForInterest, useInterests } from '../../src/hooks/useInterests';
 import { useTheme } from '../../src/theme';
 
 const THEME_OPTIONS = [
@@ -22,7 +26,9 @@ const THEME_OPTIONS = [
 
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();
+  const router = useRouter();
   const { colors, spacing, radius, mode, scheme, setThemeMode } = useTheme();
+  const { data: interests } = useInterests();
   const [signingOut, setSigningOut] = useState(false);
 
   if (!user) return null;
@@ -54,7 +60,7 @@ export default function ProfileScreen() {
           marginTop: spacing.xxl,
         }}
       >
-        <Avatar uri={user.avatar?.url} name={user.displayName} size={76} />
+        <Avatar uri={resolveMediaUrl(user.avatar?.url)} name={user.displayName} size={76} />
 
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="title" numberOfLines={1}>
@@ -72,6 +78,29 @@ export default function ProfileScreen() {
       <Text tone={user.bio ? 'ink' : 'inkMuted'} style={{ marginTop: spacing.lg }}>
         {user.bio || 'No bio yet. Tell people what you look for in a place.'}
       </Text>
+
+      {user.interests?.length > 0 ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: spacing.sm,
+            marginTop: spacing.md,
+          }}
+        >
+          {user.interests.map((key) => (
+            <Chip key={key} label={labelForInterest(key, interests)} readOnly />
+          ))}
+        </View>
+      ) : null}
+
+      <Button
+        label="Edit profile"
+        variant="secondary"
+        size="sm"
+        onPress={() => router.push('/edit-profile')}
+        style={{ alignSelf: 'flex-start', marginTop: spacing.lg }}
+      />
 
       <View
         style={{

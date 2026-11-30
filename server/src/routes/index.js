@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { cloudinaryConfigured, env } from '../config/env.js';
 import { databaseName, databaseState } from '../config/db.js';
 import authRoutes from './auth.routes.js';
+import usersRoutes from './users.routes.js';
 
 const router = Router();
 
@@ -30,8 +31,8 @@ router.get('/health', (req, res) => {
 });
 
 router.use('/auth', authRoutes);
+router.use('/users', usersRoutes);
 
-// Phase 1 routers mount here as they are built:
-// router.use('/users', userRoutes);
+// Phase 2+ routers mount here as they are built.
 
 export default router;

@@ -60,6 +60,15 @@ export function errorHandler(err, req, res, next) {
     message = 'The request body is not valid JSON';
   }
 
+  // Multer upload limits
+  if (err.name === 'MulterError') {
+    const tooLarge = err.code === 'LIMIT_FILE_SIZE';
+    statusCode = tooLarge ? 413 : 400;
+    code = 'upload_error';
+    message = tooLarge ? 'Images must be 5 MB or smaller' : 'That upload could not be accepted';
+    fields = { avatar: message };
+  }
+
   if (statusCode >= 500) {
     console.error('[error]', req.method, req.originalUrl, err);
     if (env.isProduction) message = 'Something went wrong';

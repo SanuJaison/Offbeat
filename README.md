@@ -35,15 +35,19 @@ The API is served under `http://localhost:4000/api`. Check it with:
 Invoke-RestMethod http://localhost:4000/api/health
 ```
 
-### Verify authentication
+### Verify the API
 
 ```powershell
 npm run smoke
 ```
 
-Runs 26 end-to-end checks against the configured database (registration, duplicate handling,
-login, token rotation, replay detection, logout, validation) and deletes the test account
-afterwards. It refuses to run when `NODE_ENV=production`.
+Runs 46 end-to-end checks against the configured database and deletes everything it creates.
+The auth suite covers registration, duplicate handling, login, token rotation, replay
+detection, logout and validation. The profile suite covers profile updates, the interest
+catalog, public profiles (no email), avatar upload, avatar replacement, magic-byte
+rejection of fake images and the 5 MB limit. It refuses to run when `NODE_ENV=production`.
+
+Run one suite with `npm run smoke:auth` or `npm run smoke:profile`.
 
 ## Current API
 
@@ -54,6 +58,10 @@ afterwards. It refuses to run when `NODE_ENV=production`.
 | `POST` | `/api/auth/refresh` | - | Rotates the refresh token |
 | `POST` | `/api/auth/logout` | - | Revokes the refresh token, `204` |
 | `GET` | `/api/auth/me` | Bearer | Owner only, includes email |
+| `GET` | `/api/users/interests` | - | The interest catalog used by the profile editor |
+| `GET` | `/api/users/:username` | - | Public profile, never includes email |
+| `PATCH` | `/api/users/me` | Bearer | Display name, bio (160), up to 10 interests |
+| `POST` | `/api/users/me/avatar` | Bearer | Multipart `avatar`, JPEG/PNG/WebP, 5 MB max |
 | `GET` | `/api/health` | - | Process and dependency status |
 
 ## Run the mobile app
@@ -82,10 +90,13 @@ New-NetFirewallRule -DisplayName "Offbeat API 4000" -Direction Inbound -Protocol
 
 ### What works in the app today
 
-- System, light and dark themes, switchable in Profile → Appearance.
+- System, light and dark themes, switchable in Profile -> Appearance.
 - Sign up and sign in against the real API, with inline field errors.
 - Sessions kept in the device keychain and refreshed automatically when an access token expires.
 - Profile backed by real data: rank, reputation, follower and following counts.
+- Profile editing: display name, bio with a live counter, interest chips, and an avatar
+  chosen from the photo library. Saved to the API, not just on the device.
+- Avatars are validated by magic bytes (not the file extension) and capped at 5 MB.
 - Discover, Explore, Create and Messages are deliberate placeholders for Phases 2, 3 and 5.
 
 ## Environment variables
@@ -101,13 +112,13 @@ every variable.
 | `JWT_REFRESH_SECRET` | In production | Optional in development; a warning is logged |
 | `ACCESS_TOKEN_TTL` | No | Defaults to `15m` |
 | `REFRESH_TOKEN_TTL_DAYS` | No | Defaults to `30` |
-| `CLOUDINARY_*` | For media | Falls back to local disk when empty |
+| `CLOUDINARY_*` | For media | Falls back to local disk when empty. The API key needs upload permission. |
 | `CORS_ORIGINS` | No | Comma-separated allowlist; empty allows any origin |
 
 ## Phone connectivity
 
-A phone cannot reach `localhost` on your computer. Once the mobile app exists, set its
-`.env` to your computer's LAN address:
+A phone cannot reach `localhost` on your computer, so `mobile/.env` points at your
+computer's LAN address:
 
 ```
 EXPO_PUBLIC_API_URL=http://<your-lan-ip>:4000/api
@@ -136,24 +147,24 @@ Feeds use cursor pagination; simple lists use `page` and `limit`.
 
 ```
 server/src
-├─ config/      environment, database, third-party clients
-├─ models/      Mongoose schemas and indexes
-├─ routes/      URL definitions only
-├─ controllers/ request parsing and responses
-├─ services/    business rules reused across controllers
-├─ middleware/  auth, validation, error handling, rate limiting
-└─ utils/       small shared helpers
+â”œâ”€ config/      environment, database, third-party clients
+â”œâ”€ models/      Mongoose schemas and indexes
+â”œâ”€ routes/      URL definitions only
+â”œâ”€ controllers/ request parsing and responses
+â”œâ”€ services/    business rules reused across controllers
+â”œâ”€ middleware/  auth, validation, error handling, rate limiting
+â””â”€ utils/       small shared helpers
 
 mobile
-├─ app/         Expo Router routes only
-│  ├─ (auth)/   sign-in, sign-up
-│  └─ (tabs)/   discover, explore, create, messages, profile
-└─ src/
-   ├─ api/      axios client, endpoints, error translation
-   ├─ auth/     session context and secure token storage
-   ├─ components/  reusable UI, no screen-specific logic
-   ├─ theme/    light and dark palettes, type scale, moods
-   └─ utils/    validation helpers
+â”œâ”€ app/         Expo Router routes only
+â”‚  â”œâ”€ (auth)/   sign-in, sign-up
+â”‚  â””â”€ (tabs)/   discover, explore, create, messages, profile
+â””â”€ src/
+   â”œâ”€ api/      axios client, endpoints, error translation
+   â”œâ”€ auth/     session context and secure token storage
+   â”œâ”€ components/  reusable UI, no screen-specific logic
+   â”œâ”€ theme/    light and dark palettes, type scale, moods
+   â””â”€ utils/    validation helpers
 ```
 
 ## Roadmap
@@ -161,7 +172,8 @@ mobile
 - [x] Phase 1, steps 1-2: repository, backend foundation, health check
 - [x] Phase 1, steps 3-4: models and authentication
 - [x] Phase 1, steps 5-6: Expo shell, design system, auth flow
-- [ ] Phase 1, step 7: profile editing and avatar upload
+- [x] Phase 1, step 7: profile editing and avatar upload
+- [x] **Phase 1 complete**
 - [ ] Phase 2: place discovery (Calicut seed content)
 - [ ] Phase 3: social features
 - [ ] Phase 4: experiences and reputation

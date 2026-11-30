@@ -15,3 +15,16 @@ export const authLimiter = rateLimit({
     code: 'rate_limited',
   },
 });
+
+/** Media is expensive to store and serve, so uploads are budgeted per hour. */
+export const uploadLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'That is a lot of photos. Try again in an hour.',
+    code: 'rate_limited',
+  },
+});
