@@ -33,3 +33,21 @@ export async function createPlace(form) {
   });
   return data.data.place;
 }
+
+/** Adds photos to an existing place, including the Calicut seeds. */
+export async function addPlacePhotos(slug, assets) {
+  const form = new FormData();
+  assets.forEach((asset, index) => {
+    form.append('photos', {
+      uri: asset.uri,
+      name: asset.fileName || `place-${index + 1}.jpg`,
+      type: asset.mimeType || 'image/jpeg',
+    });
+  });
+
+  const { data } = await client.post(`/places/${encodeURIComponent(slug)}/photos`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000,
+  });
+  return data.data.place;
+}

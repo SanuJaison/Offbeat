@@ -3,9 +3,13 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-n
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { useQueryClient } from '@tanstack/react-query';
 
-import { getErrorMessage } from '../../src/api/errors';
+import { getErrorMessage, getFieldErrors } from '../../src/api/errors';
 import { resolveMediaUrl } from '../../src/api/media';
+import { addPlacePhotos } from '../../src/api/places.api';
+import { useAuth } from '../../src/auth/AuthContext';
 import { PlaceCover } from '../../src/components/places/PlaceCover';
 import { BackHeader } from '../../src/components/ui/BackHeader';
 import { Badge } from '../../src/components/ui/Badge';
@@ -16,6 +20,7 @@ import { EmptyState } from '../../src/components/ui/EmptyState';
 import { ImageViewer } from '../../src/components/ui/ImageViewer';
 import { Screen } from '../../src/components/ui/Screen';
 import { Text } from '../../src/components/ui/Text';
+import { MAX_PLACE_PHOTOS } from '../../src/constants';
 import { usePlace, usePlaceOptions } from '../../src/hooks/usePlaces';
 import { useTheme } from '../../src/theme';
 
@@ -27,6 +32,8 @@ function humanize(key = '') {
 export default function PlaceDetailScreen() {
   const params = useLocalSearchParams();
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { status } = useAuth();
   const { colors, spacing, radius, moodByKey } = useTheme();
 
   const slug = Array.isArray(params.slug) ? params.slug[0] : params.slug;
@@ -34,6 +41,8 @@ export default function PlaceDetailScreen() {
   const optionsQuery = usePlaceOptions();
   const place = placeQuery.data;
   const [viewerUri, setViewerUri] = useState(null);
+  const [addingPhotos, setAddingPhotos] = useState(false);
+  const [photoError, setPhotoError] = useState('');
 
   const photoUris = (place?.photos ?? [])
     .map((photo) => resolveMediaUrl(photo.url))
@@ -59,6 +68,41 @@ export default function PlaceDetailScreen() {
       await Linking.openURL(url);
     } catch {
       // No maps handler on this device; the address is still on screen.
+    }
+  }
+
+  async function addPhotos() {
+    if (!place) return;
+
+    const remaining = MAX_PLACE_PHOTOS - (place.photos?.length ?? 0);
+    if (remaining <= 0) return;
+
+    setPhotoError('');
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setPhotoError('Allow photo access to add pictures of the place.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+      quality: 0.8,
+    });
+
+    if (result.canceled || !result.assets?.length) return;
+
+    setAddingPhotos(true);
+    try {
+      const updated = await addPlacePhotos(place.slug, result.assets);
+      queryClient.setQueryData(['place', place.slug], updated);
+      queryClient.invalidateQueries({ queryKey: ['places'] });
+    } catch (error) {
+      setPhotoError(getFieldErrors(error).photos || getErrorMessage(error));
+    } finally {
+      setAddingPhotos(false);
     }
   }
 
@@ -151,6 +195,23 @@ export default function PlaceDetailScreen() {
             </Pressable>
           ))}
         </ScrollView>
+      ) : null}
+
+      {status === 'signedIn' && (place.photos?.length ?? 0) < MAX_PLACE_PHOTOS ? (
+        <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+          <Button
+            label={place.photos?.length ? 'Add a photo' : 'Add the first photo'}
+            variant="secondary"
+            size="sm"
+            loading={addingPhotos}
+            onPress={addPhotos}
+            style={{ alignSelf: 'flex-start' }}
+          />
+          <Text variant="caption" tone="inkFaint">
+            The place itself, food, boats, birds or wildlife — all welcome.
+          </Text>
+          {photoError ? <Banner message={photoError} /> : null}
+        </View>
       ) : null}
 
       {place.moods?.length > 0 ? (

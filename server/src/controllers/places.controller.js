@@ -2,6 +2,7 @@ import {
   BUDGETS,
   CATEGORIES,
   ENVIRONMENTS,
+  MAX_PLACE_PHOTOS,
   MOODS,
 } from '../config/placeOptions.js';
 import { Place } from '../models/Place.js';
@@ -113,6 +114,7 @@ export async function create(req, res) {
     throw new ApiError(409, `"${duplicate.name}" is already on Offbeat nearby`, {
       code: 'duplicate_place',
       fields: { name: 'This place is already on Offbeat' },
+      meta: { existingPlace: { slug: duplicate.slug, name: duplicate.name } },
     });
   }
 
@@ -158,6 +160,68 @@ export async function create(req, res) {
     res.status(201).json({ success: true, data: { place } });
   } catch (error) {
     // Never leave uploaded media behind when the place cannot be saved.
+    for (const photo of stored) {
+      await deleteImage(photo);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Adds photos to an existing place, including seed places. This is how a fish
+ * photo taken on a boat at Kozhikode Beach gets attached to that beach instead
+ * of creating a duplicate.
+ */
+export async function addPhotos(req, res) {
+  const slug = String(req.params.slug ?? '').trim().toLowerCase();
+
+  if (!/^[a-z0-9-]{1,100}$/.test(slug)) {
+    throw ApiError.notFound('That place does not exist');
+  }
+
+  const place = await Place.findOne({ slug });
+  if (!place) throw ApiError.notFound('That place does not exist');
+
+  const files = req.files ?? [];
+  if (files.length === 0) {
+    throw ApiError.validation({ photos: 'Choose at least one photo' });
+  }
+
+  const remaining = MAX_PLACE_PHOTOS - place.photos.length;
+  if (remaining <= 0) {
+    throw ApiError.validation({ photos: `This place already has ${MAX_PLACE_PHOTOS} photos` });
+  }
+  if (files.length > remaining) {
+    throw ApiError.validation({
+      photos: `You can add ${remaining} more photo${remaining === 1 ? '' : 's'} to this place`,
+    });
+  }
+
+  for (const file of files) {
+    assertImage(file.buffer, { field: 'photos' });
+
+    const review = await reviewPhoto(file.buffer, file.mimetype || 'image/jpeg');
+    if (!review.ok) {
+      throw new ApiError(422, review.message, {
+        code: 'photo_rejected',
+        fields: { photos: review.message },
+      });
+    }
+  }
+
+  const stored = [];
+
+  try {
+    for (const file of files) {
+      stored.push(await storePlacePhoto(file.buffer, req.user.id));
+    }
+
+    place.photos.push(...stored);
+    await place.save();
+    await place.populate('createdBy', 'username displayName avatar');
+
+    res.status(201).json({ success: true, data: { place } });
+  } catch (error) {
     for (const photo of stored) {
       await deleteImage(photo);
     }

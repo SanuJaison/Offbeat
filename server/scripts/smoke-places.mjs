@@ -87,6 +87,14 @@ function placeForm({ name, photo, category = 'beach' }) {
   return form;
 }
 
+function photoForm(...buffers) {
+  const form = new FormData();
+  buffers.forEach((buffer, index) => {
+    form.append('photos', new Blob([buffer], { type: 'image/jpeg' }), `photo-${index + 1}.jpg`);
+  });
+  return form;
+}
+
 try {
   const options = await api('/places/options');
   const data = options.body?.data;
@@ -186,11 +194,61 @@ try {
       Boolean(duplicate.body.fields?.name),
     duplicate.text,
   );
+  check(
+    'duplicate response points at the existing place',
+    duplicate.body?.meta?.existingPlace?.slug === communityPlace?.slug,
+    duplicate.text,
+  );
+
+  const anonymousPhoto = await api(`/places/${communityPlace?.slug}/photos`, {
+    method: 'POST',
+    form: photoForm(fishPhoto),
+  });
+  check('adding a photo requires a session', anonymousPhoto.status === 401);
+
+  const addFish = await api(`/places/${communityPlace?.slug}/photos`, {
+    method: 'POST',
+    token,
+    form: photoForm(fishPhoto),
+  });
+  check(
+    'a fish-and-boat photo can be added to an existing place',
+    addFish.status === 201 && addFish.body.data.place.photos.length === 2,
+    addFish.text,
+  );
+  if (addFish.status === 201) communityPlace = addFish.body.data.place;
+
+  const addRoom = await api(`/places/${communityPlace?.slug}/photos`, {
+    method: 'POST',
+    token,
+    form: photoForm(bedroomPhoto),
+  });
+  check(
+    'a room photo is rejected when adding to an existing place',
+    addRoom.status === 422 && addRoom.body.code === 'photo_rejected',
+    addRoom.text,
+  );
+
+  const tooMany = await api(`/places/${communityPlace?.slug}/photos`, {
+    method: 'POST',
+    token,
+    form: photoForm(beachPhoto, beachPhoto, beachPhoto),
+  });
+  check(
+    'adding past the photo limit is rejected with a useful message',
+    tooMany.status === 400 && Boolean(tooMany.body.fields?.photos),
+    tooMany.text,
+  );
 
   const publicDetail = await api(`/places/${communityPlace?.slug}`);
   check(
     'the new place is readable publicly',
     publicDetail.status === 200 && publicDetail.body.data.place.name === communityName,
+    publicDetail.text,
+  );
+  check(
+    'the added fish photo is public',
+    publicDetail.status === 200 && publicDetail.body.data.place.photos.length === 2,
     publicDetail.text,
   );
 

@@ -3,12 +3,13 @@
  * Anything else is treated as a bug and returns a generic 500 in production.
  */
 export class ApiError extends Error {
-  constructor(statusCode, message, { code = 'error', fields } = {}) {
+  constructor(statusCode, message, { code = 'error', fields, meta } = {}) {
     super(message);
     this.name = 'ApiError';
     this.statusCode = statusCode;
     this.code = code;
     if (fields) this.fields = fields;
+    if (meta) this.meta = meta;
     this.isOperational = true;
   }
 

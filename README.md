@@ -42,7 +42,7 @@ Invoke-RestMethod http://localhost:4000/api/health
 npm run smoke
 ```
 
-Runs 74 end-to-end checks against the configured database and deletes everything it creates.
+Runs 80 end-to-end checks against the configured database and deletes everything it creates.
 The auth suite covers registration, duplicate handling, login, token rotation, replay
 detection, logout and validation. The profile suite covers profile updates, the interest
 catalog, public profiles (no email), avatar upload, avatar replacement, magic-byte
@@ -99,6 +99,7 @@ in production without another moderation layer.
 | `GET` | `/api/places` | - | Search with `q`, `category`, `mood`, `budget`, `environment`, `city`, `page`, `limit` |
 | `GET` | `/api/places/:slug` | - | One place with GeoJSON coordinates and its contributor |
 | `POST` | `/api/places` | Bearer | Multipart: fields plus 1-4 `photos`; screened before storing |
+| `POST` | `/api/places/:slug/photos` | Bearer | Add 1-4 screened photos to an existing place |
 | `GET` | `/api/health` | - | Process and dependency status |
 
 ## Run the mobile app
@@ -142,6 +143,8 @@ New-NetFirewallRule -DisplayName "Offbeat API 4000" -Direction Inbound -Protocol
   location from your GPS or by searching the place name.
 - Photos are screened before publishing, so rooms, screenshots, selfies and indoor pets
   are rejected while food, boats, fish, birds and other place experiences are welcome.
+- Add photos to any existing place, including the seeded Calicut guide. A duplicate
+  place name offers to open the existing place so you can add your photo there.
 - Place pages show every uploaded photo, with a full-screen viewer.
 - Discover and Messages are the remaining placeholders.
 

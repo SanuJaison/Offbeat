@@ -2,7 +2,7 @@ import { Router } from 'express';
 
 import * as placesController from '../controllers/places.controller.js';
 import { requireAuth } from '../middleware/auth.js';
-import { createPlaceLimiter } from '../middleware/rateLimit.js';
+import { createPlaceLimiter, uploadLimiter } from '../middleware/rateLimit.js';
 import { uploadPlacePhotos } from '../middleware/upload.js';
 import { validate, validateQuery } from '../middleware/validate.js';
 import { createPlaceSchema, listPlacesQuery } from '../validators/places.validator.js';
@@ -19,6 +19,13 @@ router.post(
   uploadPlacePhotos,
   validate(createPlaceSchema),
   placesController.create,
+);
+router.post(
+  '/:slug/photos',
+  requireAuth,
+  uploadLimiter,
+  uploadPlacePhotos,
+  placesController.addPhotos,
 );
 router.get('/:slug', placesController.getBySlug);
 

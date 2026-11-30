@@ -84,6 +84,7 @@ export default function NewPlaceScreen() {
   const [locationError, setLocationError] = useState('');
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
+  const [existingPlace, setExistingPlace] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   if (status === 'loading') return <LoadingScreen />;
@@ -93,6 +94,7 @@ export default function NewPlaceScreen() {
 
   function update(field, value) {
     setValues((current) => ({ ...current, [field]: value }));
+    if (field === 'name') setExistingPlace(null);
     if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
@@ -211,6 +213,7 @@ export default function NewPlaceScreen() {
     const next = validate();
     setErrors(next);
     setFormError('');
+    setExistingPlace(null);
     if (Object.keys(next).length > 0) return;
 
     setSubmitting(true);
@@ -244,6 +247,7 @@ export default function NewPlaceScreen() {
       const fieldErrors = getFieldErrors(error);
       setErrors(fieldErrors);
       setFormError(fieldErrors.photos || getErrorMessage(error));
+      setExistingPlace(error?.response?.data?.meta?.existingPlace ?? null);
     } finally {
       setSubmitting(false);
     }
@@ -263,6 +267,22 @@ export default function NewPlaceScreen() {
       <View style={{ marginTop: spacing.lg }}>
         <Banner message={formError} />
       </View>
+
+      {existingPlace ? (
+        <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+          <Text variant="caption" tone="inkMuted">
+            “{existingPlace.name}” is already on Offbeat. Open it and add your photos there
+            instead.
+          </Text>
+          <Button
+            label={`Open ${existingPlace.name}`}
+            variant="secondary"
+            size="sm"
+            onPress={() => router.replace(`/place/${existingPlace.slug}`)}
+            style={{ alignSelf: 'flex-start' }}
+          />
+        </View>
+      ) : null}
 
       <View style={{ gap: spacing.xxl, marginTop: spacing.xxl }}>
         <Section

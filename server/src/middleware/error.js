@@ -83,6 +83,7 @@ export function errorHandler(err, req, res, next) {
 
   const body = { success: false, message, code };
   if (fields) body.fields = fields;
+  if (err.meta) body.meta = err.meta;
   if (!env.isProduction && statusCode >= 500) body.stack = err.stack;
 
   res.status(statusCode).json(body);
