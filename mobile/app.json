@@ -60,7 +60,7 @@
     ],
     "extra": {
       "maps": {
-        "androidEnabled": false
+        "provider": "openfreemap"
       },
       "router": {
         "asyncRoutes": {

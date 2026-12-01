@@ -72,7 +72,7 @@ server/scripts/          Live integration checks and media cleanup
 docs/                    Product, design and verification records
 ```
 
-The client uses JavaScript, Expo 58, Expo Router, React Native StyleSheet and Inter. The API uses Express, Mongoose, JWT, bcrypt and Socket.IO. Uploaded images are stored in Cloudinary; API secrets stay server-side. Native maps use `react-native-maps`; the web view provides external map links.
+The client uses JavaScript, Expo 58, Expo Router, React Native StyleSheet and Inter. The API uses Express, Mongoose, JWT, bcrypt and Socket.IO. Uploaded images are stored in Cloudinary; API secrets stay server-side. Native development/APK builds use MapLibre with OpenFreeMap's Liberty and Dark maps. Expo Go and web provide external map links. [OpenFreeMap](https://openfreemap.org/) permits free commercial map use without an account or API key; required map attribution remains visible. No offline map-download feature is included.
 
 The preserved Atlas connection uses **`MONGODB_DB_NAME=offbeat_fresh`** for the rebuilt app. The original database is not dropped or migrated. Set distinct access and refresh secrets of at least 32 characters, configure Cloudinary, and specify trusted browser origins with `CORS_ORIGINS` before deployment. See [server/.env.example](server/.env.example).
 
@@ -128,17 +128,17 @@ Live suites start temporary local APIs against the configured services. They exe
 
 ## Hosting and APK
 
-The [Offbeat Expo project](https://expo.dev/accounts/sanujaison/projects/offbeat) is created and linked in `mobile/app.json`. The [Render deployment guide](docs/render-deployment.md) and `render.yaml` prepare the API hosting setup; Render sign-in and deployment configuration are still required. There is no deployed public API yet, and no APK build has been submitted or produced.
+The [Offbeat Expo project](https://expo.dev/accounts/sanujaison/projects/offbeat) is created and linked in `mobile/app.json`. The API is deployed at [offbeat-api-gqgt.onrender.com/api](https://offbeat-api-gqgt.onrender.com/api), and the EAS preview environment points to it. See the [Render deployment guide](docs/render-deployment.md) for configuration and Free service limitations.
 
-Once the public HTTPS API is configured, the prepared EAS `preview` profile can produce an Android APK. It supports external Maps links when an embedded Android maps key is absent. See [release readiness](docs/release-readiness.md) for preflight commands, build profiles and remaining signing/push setup.
+The EAS `preview` profile produces an Android APK with integrated OpenFreeMap maps; adding MapLibre requires a fresh native build. No Google Maps key is required. Expo Go keeps an external Maps fallback because it does not contain MapLibre's native module. See [release readiness](docs/release-readiness.md) for preflight commands, build profiles and remaining signing/push setup.
 
 ## Remaining release work
 
 - **Native runtime validation:** this Windows workspace has no Android SDK/emulator, connected device or iOS runtime. Browser interaction and successful native exports do not establish on-device behavior. Test permissions, maps, keyboard, safe areas, text scaling, SecureStore and live appearance changes on Android and iOS. iOS simulator testing requires macOS/Xcode.
-- **Standalone maps:** configure the Google Maps SDK key for embedded maps in production and verify provider behavior on devices. Preview APKs can use the external Maps fallback.
+- **Native maps:** verify tile loading, themes, markers, attribution and location behavior in the new MapLibre build. OpenFreeMap's public service has no SLA; external directions remain available if maps cannot load.
 - **Remote push delivery validation:** per-device opt-in, session-bound registration, a durable delivery/receipt queue and authorized tap navigation are implemented. The Expo project is linked; provider sending remains disabled until FCM/APNs credentials and a native build are configured. No real push delivery has been tested. Lock-screen text is generic; already handed-off provider notifications cannot be recalled.
-- **Operations:** deploy with HTTPS, production origins and provider settings; monitor media-cleanup failures. Reports are stored for review, but a dedicated administrative moderation dashboard is not included.
+- **Operations:** validate production origins/provider settings and monitor media-cleanup failures. Reports are stored for review, but a dedicated administrative moderation dashboard is not included.
 
-Production preflight deliberately fails while the public HTTPS API or standalone Android maps key is absent. The linked Expo project satisfies the project-ID requirement; preview still requires a public HTTPS API before a build can proceed.
+Release preflight checks the public HTTPS API and linked Expo project configuration. Maps do not require a paid provider or API key. Firebase/FCM and APNs credentials are separate requirements for optional phone push.
 
 Group chat, AI recommendations, live streaming and paid subscriptions remain outside this initial implementation. The [design system](docs/design-system.md) documents the interface direction.

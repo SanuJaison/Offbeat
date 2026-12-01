@@ -1,6 +1,6 @@
 # Verification record
 
-Recorded on 1 December 2026. Results are recorded by development phase; browser and bundle checks are not physical-device certification.
+Recorded on 1–2 December 2026. Results are recorded by development phase; browser and bundle checks are not physical-device certification.
 
 This is a chronological record. Earlier references to the original logo, remote push as future work, and the `192.168.5.91` LAN address describe those earlier checkpoints. The latest continuation section supersedes them. The foundation results also predate the Black, White and System appearance update.
 
@@ -142,7 +142,7 @@ There is no Android SDK/emulator or connected test device available in this Wind
 
 In-app notifications and authorized realtime events are implemented. Remote Expo push delivery and background notification handling remain future integration work from the build brief. Standalone Android maps require a configured provider key. No production deployment or administrative moderation dashboard is claimed.
 
-## Latest continuation — logo 05, push and release readiness
+## 1 December continuation — logo 05, push and release readiness
 
 This continuation uses **Offbeat Wordmark, option 05 from the second concept gallery**, with the joined double-f detail and orange dot. The earlier original-logo decision and future-push statement above no longer describe the current implementation. Remote push registration, delivery/receipt processing and guarded notification navigation are now implemented; provider delivery to a phone has not been tested.
 
@@ -183,6 +183,17 @@ This continuation uses **Offbeat Wordmark, option 05 from the second concept gal
 A public HTTPS API, real EAS project, signing credentials, standalone Android maps key, Firebase/FCM and Apple/APNs configuration remain external setup. Server provider sending stays disabled until that setup is complete. No EAS build, store submission or production deployment has been performed.
 
 There is no usable Android SDK/emulator, connected test phone or iOS runtime in this Windows workspace. Native push permission prompts and foreground/background/closed-app delivery and taps, maps/GPS, SecureStore, offline cold starts and native layout/accessibility remain untested. Browser checks and native bundle exports do not establish these results. See [release-readiness.md](release-readiness.md) for the exact setup and native test matrix.
+
+## 2 December continuation — free maps and hosted API
+
+The earlier missing-Expo-project/public-API status and Google Maps key requirements are historical. The [Expo project](https://expo.dev/accounts/sanujaison/projects/offbeat) is linked, and the [Render API](https://offbeat-api-gqgt.onrender.com/api) is deployed and configured for EAS preview builds.
+
+Native maps now use MapLibre React Native 11.5.2 with OpenFreeMap Liberty/Dark styles. Source review confirmed the native attribution control remains enabled and OpenFreeMap has an additional credit link. Expo Go cannot load this native module and uses external Maps links; web retains its existing external-map view. No offline region download or bulk tile collection was added. Provider attribution, free commercial use and runtime requirements were checked against the [OpenFreeMap documentation](https://openfreemap.org/), [terms](https://openfreemap.org/tos/) and [MapLibre Expo setup](https://maplibre.org/maplibre-react-native/docs/setup/expo/).
+
+- Mobile unit checks: **36/36 passed**, including four new map availability/geometry checks. The dependency installation reported **0 audit findings**.
+- Preview/production preflight now requires the MapLibre plugin and OpenFreeMap provider setting; no Google Maps key is required. Firebase/FCM credentials remain an independent opt-in push requirement.
+- The all-platform export for this map change is pending. A fresh native build is required; earlier APK jobs or bundles do not establish the new map's runtime behavior.
+- No Android/iOS map execution or phone push delivery is claimed. Tile loading, attribution interaction, themes, marker selection and location behavior still require testing in the new native build.
 
 ## Render and APK preparation — 2026-12-02
 

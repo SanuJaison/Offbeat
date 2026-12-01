@@ -1,28 +1,73 @@
-import { useEffect, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
-import Constants from 'expo-constants';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, View } from 'react-native';
 import { isRunningInExpoGo } from 'expo';
 import { useTheme } from '../../theme';
 import { openSpotMap } from '../../lib/spots';
+import { loadNativeMap, MAP_STYLES, mapCamera, mapSpots, supportsMapProjection } from '../../lib/native-map';
 import { Button, Icon, Notice, Text } from '../ui';
 
-export default function SpotMap({ spots = [], onSelect, height = 330 }) {
+function MapFallback({ spots, onRetry, expoGo = false, polar = false, wideArea = false }) {
+  const { colors: c } = useTheme(); const [error, setError] = useState('');
+  return <View style={{ padding: 23, gap: 15, borderRadius: 23, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
+    <Icon name="map" color={c.green} size={28} /><Text variant="heading">Find your way from here.</Text>
+    <Text style={{ color: c.muted }}>{expoGo ? 'The installed Offbeat app includes an interactive map. This preview opens places in Maps.' : polar ? 'These places extend beyond this map’s polar coverage. Open a place in Maps for its location.' : wideArea ? 'These places are too far apart to fit this map. Narrow your search, or open a place below for its location.' : 'The map couldn’t be loaded. You can still explore the places below and open their directions.'}</Text>
+    <Notice message={error} />
+    {onRetry && <Button title="Try the map again" variant="secondary" icon="refresh-cw" onPress={onRetry} />}
+    {spots.length === 1 && <Button title="Open in Maps" icon="arrow-up-right" variant="secondary" onPress={() => openSpotMap(spots[0]).catch(() => setError('Maps couldn’t be opened. Please try again.'))} />}
+  </View>;
+}
+
+function NativeMap({ sdk, spots, onSelect, height }) {
   const { colors: c, isDark } = useTheme();
-  const map = useRef(null);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState('');
-  const embeddedMapAvailable = Platform.OS !== 'android' || isRunningInExpoGo() || Constants.expoConfig?.extra?.maps?.androidEnabled === true;
-  const points = spots.filter((spot) => Number.isFinite(spot.coordinates?.latitude) && Number.isFinite(spot.coordinates?.longitude));
-  const signature = points.map((spot) => `${spot.id}:${spot.coordinates.latitude}:${spot.coordinates.longitude}`).join('|');
+  const camera = useRef(null); const [ready, setReady] = useState(false); const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0); const [width, setWidth] = useState(320); const [error, setError] = useState('');
+  const signature = spots.map((spot) => `${spot.id}:${spot.coordinates.latitude}:${spot.coordinates.longitude}`).join('|');
+  const frame = useMemo(() => mapCamera(spots, width - 2, height), [signature, width, height]);
+  const style = MAP_STYLES[isDark ? 'dark' : 'light'];
+  const mapKey = `${style}:${attempt}`; const activeKey = useRef(mapKey); activeKey.current = mapKey;
   useEffect(() => {
-    if (!ready || !points.length) return;
-    if (points.length === 1) map.current?.animateToRegion({ ...points[0].coordinates, latitudeDelta: 0.025, longitudeDelta: 0.025 }, 250);
-    else map.current?.fitToCoordinates(points.map((spot) => spot.coordinates), { edgePadding: { top: 50, right: 45, bottom: 50, left: 45 }, animated: true });
-  }, [ready, signature]);
+    if (!ready || !frame || !camera.current) return;
+    let current = true;
+    // Frame results without animated motion or a location permission request.
+    try { Promise.resolve(camera.current.jumpTo(frame)).catch(() => { if (current) setFailed(true); }); }
+    catch { setFailed(true); }
+    return () => { current = false; };
+  }, [ready, frame]);
+  useEffect(() => { setReady(false); }, [style, attempt, !!frame]);
+  useEffect(() => {
+    if (ready || failed || !frame) return;
+    const timer = setTimeout(() => setFailed(true), 20000);
+    return () => clearTimeout(timer);
+  }, [ready, failed, !!frame, style, attempt]);
+  const openLink = (url) => Linking.openURL(url).catch(() => setError('The map credits couldn’t be opened. Please try again.'));
+  if (failed) return <MapFallback spots={spots} onRetry={() => { setReady(false); setFailed(false); setAttempt((value) => value + 1); }} />;
+  if (!frame) return <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}><MapFallback spots={spots} wideArea /></View>;
+  const { Map, Camera, Marker } = sdk;
+  return <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)} style={{ borderRadius: 23, overflow: 'hidden', borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
+    <View style={{ height }}>
+      <Map key={mapKey} style={{ flex: 1 }} mapStyle={style} androidView="texture" attribution attributionPosition={{ bottom: 8, right: 8 }} logo={false} compass touchPitch={false} tintColor={c.green} onDidFinishLoadingStyle={() => { if (activeKey.current === mapKey) { setReady(true); setError(''); } }} onDidFailLoadingMap={() => { if (activeKey.current === mapKey) setFailed(true); }}>
+        <Camera ref={camera} initialViewState={frame} maxZoom={19} />
+        {spots.map((spot) => <Marker key={spot.id} id={String(spot.id)} lngLat={[spot.coordinates.longitude, spot.coordinates.latitude]} anchor="center" accessibilityRole="button" accessibilityLabel={`Open ${spot.name}`} onPress={() => onSelect ? onSelect(spot) : openSpotMap(spot).catch(() => setError('Maps couldn’t be opened. Please try again.'))}>
+          <View collapsable={false} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 3, borderColor: c.white, backgroundColor: c.primary }}><Icon name="map-pin" color={c.onPrimary} size={21} /></View>
+        </Marker>)}
+      </Map>
+      {!ready && <View pointerEvents="none" style={{ position: 'absolute', top: 15, left: 15, padding: 10, borderRadius: 20, backgroundColor: c.surface }}><ActivityIndicator color={c.green} accessibilityLabel="Loading map" /></View>}
+    </View>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, paddingHorizontal: 13 }}>
+      <Text accessibilityRole="link" onPress={() => openLink('https://openfreemap.org/')} style={{ fontSize: 11, color: c.muted, paddingVertical: 14 }}>OpenFreeMap</Text>
+      <Text accessibilityRole="link" onPress={() => openLink('https://openmaptiles.org/')} style={{ fontSize: 11, color: c.muted, paddingVertical: 14 }}>© OpenMapTiles</Text>
+      <Text accessibilityRole="link" onPress={() => openLink('https://www.openstreetmap.org/copyright')} style={{ fontSize: 11, color: c.muted, paddingVertical: 14 }}>© OpenStreetMap</Text>
+    </View>
+    {!!error && <View style={{ paddingHorizontal: 13, paddingBottom: 13 }}><Notice message={error} /></View>}
+  </View>;
+}
+
+export default function SpotMap({ spots = [], onSelect, height = 330 }) {
+  const expoGo = isRunningInExpoGo();
+  const [sdk] = useState(() => loadNativeMap(expoGo, () => require('@maplibre/maplibre-react-native')));
+  const points = mapSpots(spots);
   if (!points.length) return null;
-  // Google Maps can fail at the native view boundary when its Android key is
-  // absent. A preview without a key never mounts MapView at all.
-  if (!embeddedMapAvailable) return <View style={{ minHeight: Math.min(height, 220), padding: 23, gap: 15, borderRadius: 23, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, justifyContent: 'center' }}><Icon name="map" color={c.green} size={28} /><Text variant="heading">Find your way from here.</Text><Text style={{ color: c.muted }}>The map preview isn’t available in this version. {points.length === 1 ? 'You can still open this place in Maps.' : 'Open a place below to see its location and directions.'}</Text><Notice message={error} />{points.length === 1 && <Button title="Open in Maps" icon="arrow-up-right" variant="secondary" onPress={async () => { setError(''); try { await openSpotMap(points[0]); } catch { setError('Maps couldn’t be opened. Try again when you’re connected.'); } }} />}</View>;
-  return <View style={{ height, borderRadius: 23, overflow: 'hidden', borderWidth: 1, borderColor: c.line }}><MapView ref={map} style={{ flex: 1 }} userInterfaceStyle={isDark ? 'dark' : 'light'} initialRegion={{ ...points[0].coordinates, latitudeDelta: 0.08, longitudeDelta: 0.08 }} onMapReady={() => setReady(true)} showsUserLocation={false} showsMyLocationButton={false} toolbarEnabled={false}>{points.map((spot) => <Marker key={spot.id} coordinate={spot.coordinates} title={spot.name} description={spot.address} pinColor={c.green} onCalloutPress={() => onSelect?.(spot)} />)}</MapView></View>;
+  if (!supportsMapProjection(points)) return <MapFallback spots={points} polar />;
+  if (!sdk) return <MapFallback spots={points} expoGo={expoGo} />;
+  return <NativeMap sdk={sdk} spots={points} onSelect={onSelect} height={height} />;
 }

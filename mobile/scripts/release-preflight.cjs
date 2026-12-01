@@ -46,11 +46,9 @@ function assess({ env, config, profile = 'production', platform = 'all', push = 
   check(publicHttpsApi(env.EXPO_PUBLIC_API_URL), 'EXPO_PUBLIC_API_URL must be a real public HTTPS API base URL without credentials, query or fragment.', standalone);
   const projectId = config.extra?.eas?.projectId;
   check(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId || ''), 'EAS_PROJECT_ID must identify your real Expo project (UUID format).', standalone || push);
+  const hasMapLibre = (config.plugins || []).some((entry) => (Array.isArray(entry) ? entry[0] : entry) === '@maplibre/maplibre-react-native');
+  check(hasMapLibre && config.extra?.maps?.provider === 'openfreemap', 'Native maps need the MapLibre config plugin and OpenFreeMap provider configuration; no map API key or billing account is required.', standalone);
   if (android) {
-    const maps = (config.plugins || []).find((entry) => Array.isArray(entry) && entry[0] === 'react-native-maps');
-    const hasMapsKey = /^AIza[\w-]{35}$/.test(maps?.[1]?.androidGoogleMapsApiKey || '');
-    check(hasMapsKey, 'GOOGLE_MAPS_ANDROID_API_KEY is needed for the embedded Android map; without it preview uses external Maps links (format check only).');
-    if (profile === 'preview' && !hasMapsKey) check(config.extra?.maps?.androidEnabled === false, 'A preview without a maps key must disable the embedded Android map and use the external Maps fallback.', true);
     const filename = config.android?.googleServicesFile;
     let firebaseValid = false;
     if (filename) {
@@ -65,9 +63,9 @@ function assess({ env, config, profile = 'production', platform = 'all', push = 
     check(firebaseValid, 'Android push needs GOOGLE_SERVICES_JSON pointing to Firebase app configuration matching android.package; never use a private service-account key.', push || !!filename);
   }
   if (ios) checks.push({ level: 'MANUAL', message: 'Verify Apple signing and APNs credentials for the configured iOS bundle identifier; credentials are not inspected here.' });
-  checks.push({ level: 'MANUAL', message: 'Verify project ownership, HTTPS reachability, Google key restrictions/billing and actual push delivery on a configured native runtime.' });
-  if (profile === 'preview') checks.push({ level: 'INFO', message: 'Preview APKs require a public HTTPS backend and a linked Expo project. Embedded Android maps are optional because an external Maps fallback is available; phone push stays unavailable until configured.' });
-  else if (!strict) checks.push({ level: 'INFO', message: 'Development configuration can use a local API. Missing map or push credentials still disable those native capabilities.' });
+  checks.push({ level: 'MANUAL', message: 'Verify project ownership, HTTPS and map tile reachability, native map rendering and actual push delivery on a configured native runtime.' });
+  if (profile === 'preview') checks.push({ level: 'INFO', message: 'Preview APKs require a public HTTPS backend and a linked Expo project. OpenFreeMap needs no key; phone push stays unavailable until configured.' });
+  else if (!strict) checks.push({ level: 'INFO', message: 'Development configuration can use a local API. Expo Go uses external Maps links; native builds include MapLibre. Push needs separate credentials.' });
   return checks;
 }
 
