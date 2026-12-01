@@ -1,245 +1,42 @@
 import { useState } from 'react';
-import { View } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
-
-import { getErrorMessage, getFieldErrors } from '../src/api/errors';
-import { resolveMediaUrl } from '../src/api/media';
-import { updateProfile, uploadAvatar } from '../src/api/users.api';
-import { useAuth } from '../src/auth/AuthContext';
-import { LoadingScreen } from '../src/components/LoadingScreen';
-import { Avatar } from '../src/components/ui/Avatar';
-import { BackHeader } from '../src/components/ui/BackHeader';
-import { Banner } from '../src/components/ui/Banner';
-import { Button } from '../src/components/ui/Button';
-import { Chip } from '../src/components/ui/Chip';
-import { Screen } from '../src/components/ui/Screen';
-import { Text } from '../src/components/ui/Text';
-import { TextField } from '../src/components/ui/TextField';
-import { useInterests } from '../src/hooks/useInterests';
+import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
+import { useSession } from '../src/session/SessionProvider';
+import { pickAvatar } from '../src/lib/media';
+import { Avatar, Button, Field, Header, Icon, Notice, Screen, Text, useLayout } from '../src/components/ui';
 import { useTheme } from '../src/theme';
-import { MAX_BIO_LENGTH, MAX_INTERESTS } from '../src/constants';
 
-export default function EditProfileScreen() {
-  const { user, status, updateUser } = useAuth();
-  const router = useRouter();
-  const { colors, spacing } = useTheme();
-  const interestsQuery = useInterests();
-
-  const [values, setValues] = useState(() => ({
-    displayName: user?.displayName ?? '',
-    bio: user?.bio ?? '',
-  }));
-  const [selected, setSelected] = useState(() => user?.interests ?? []);
-  const [pendingAvatar, setPendingAvatar] = useState(null);
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  if (status === 'loading') return <LoadingScreen />;
-  if (status !== 'signedIn' || !user) return <Redirect href="/sign-in" />;
-
-  function update(field, value) {
-    setValues((current) => ({ ...current, [field]: value }));
-    if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }));
+export default function EditProfile() {
+  const { colors: c } = useTheme();
+  const layout = useLayout();
+  const { user, updateProfile, uploadAvatar } = useSession();
+  const [name, setName] = useState(user?.displayName || '');
+  const [bio, setBio] = useState(user?.bio || '');
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  const [fields, setFields] = useState({});
+  const [photoSaved, setPhotoSaved] = useState(false);
+  const goBack = () => router.canGoBack() ? router.back() : router.replace('/profile');
+  async function changePhoto() {
+    setError(''); setPhotoSaved(false);
+    try { const asset = await pickAvatar(); if (!asset) return; setUploading(true); await uploadAvatar(asset); setPhotoSaved(true); }
+    catch (err) { setError(err.message); } finally { setUploading(false); }
   }
-
-  function toggleInterest(key) {
-    setSelected((current) => {
-      if (current.includes(key)) return current.filter((item) => item !== key);
-      if (current.length >= MAX_INTERESTS) return current;
-      return [...current, key];
-    });
+  async function save() {
+    if (!name.trim()) { setFields({ displayName: 'Enter your name.' }); return; }
+    setBusy(true); setError('');
+    try { await updateProfile({ displayName: name.trim(), bio: bio.trim() }); goBack(); }
+    catch (err) { setError(err.message); setFields(err.fields || {}); } finally { setBusy(false); }
   }
-
-  async function pickAvatar() {
-    setFormError('');
-    if (errors.avatar) setErrors((current) => ({ ...current, avatar: undefined }));
-
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setFormError('Allow photo access to choose a profile picture.');
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets?.[0]) {
-      setPendingAvatar(result.assets[0]);
-    }
-  }
-
-  async function handleSave() {
-    const nextErrors = {};
-    const displayName = values.displayName.trim();
-    const bio = values.bio.trim();
-
-    if (!displayName) nextErrors.displayName = 'Display name is required';
-    else if (displayName.length > 40) nextErrors.displayName = 'Use at most 40 characters';
-
-    if (bio.length > MAX_BIO_LENGTH) nextErrors.bio = `Use at most ${MAX_BIO_LENGTH} characters`;
-
-    setErrors(nextErrors);
-    setFormError('');
-    if (Object.keys(nextErrors).length > 0) return;
-
-    setSaving(true);
-    try {
-      if (pendingAvatar) {
-        // The avatar lands first so a failed text save cannot discard the photo.
-        const withAvatar = await uploadAvatar(pendingAvatar);
-        updateUser(withAvatar);
-        setPendingAvatar(null);
-      }
-
-      const saved = await updateProfile({ displayName, bio, interests: selected });
-      updateUser(saved);
-      router.back();
-    } catch (error) {
-      const fieldErrors = getFieldErrors(error);
-      setErrors(fieldErrors);
-      // Avatar errors have no field of their own in this form, so they lead the banner.
-      setFormError(fieldErrors.avatar || getErrorMessage(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const previewUri = pendingAvatar?.uri ? pendingAvatar.uri : resolveMediaUrl(user.avatar?.url);
-  const catalog = interestsQuery.data ?? [];
-
-  return (
-    <Screen scroll>
-      <BackHeader title="Edit profile" />
-
-      <View style={{ alignItems: 'center', marginTop: spacing.xl, gap: spacing.md }}>
-        <Avatar uri={previewUri} name={user.displayName} size={104} />
-        <Button
-          label={pendingAvatar ? 'Choose a different photo' : 'Change photo'}
-          variant="secondary"
-          size="sm"
-          onPress={pickAvatar}
-          disabled={saving}
-        />
-        <Text variant="caption" tone="inkMuted" align="center">
-          JPEG, PNG or WebP, up to 5 MB. Photos are cropped to a square.
-        </Text>
-        {errors.avatar ? (
-          <Text variant="caption" style={{ color: colors.danger }} align="center">
-            {errors.avatar}
-          </Text>
-        ) : null}
-      </View>
-
-      <View style={{ gap: spacing.lg, marginTop: spacing.xxl }}>
-        <Banner message={formError} />
-
-        <TextField
-          label="Display name"
-          value={values.displayName}
-          onChangeText={(value) => update('displayName', value)}
-          placeholder="How people will see you"
-          autoCapitalize="words"
-          autoComplete="name"
-          returnKeyType="next"
-          maxLength={40}
-          error={errors.displayName}
-        />
-
-        <View style={{ gap: spacing.xs + 2 }}>
-          <TextField
-            label="Bio"
-            value={values.bio}
-            onChangeText={(value) => update('bio', value)}
-            placeholder="What do you look for in a place?"
-            multiline
-            maxLength={MAX_BIO_LENGTH}
-            error={errors.bio}
-          />
-          <Text
-            variant="caption"
-            tone={values.bio.length > MAX_BIO_LENGTH ? 'danger' : 'inkMuted'}
-            align="right"
-          >
-            {values.bio.length}/{MAX_BIO_LENGTH}
-          </Text>
-        </View>
-      </View>
-
-      <View style={{ marginTop: spacing.xxl }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'baseline',
-            justifyContent: 'space-between',
-            marginBottom: spacing.sm,
-          }}
-        >
-          <Text variant="heading">Interests</Text>
-          <Text variant="caption" tone="inkMuted">
-            {selected.length}/{MAX_INTERESTS}
-          </Text>
-        </View>
-        <Text variant="caption" tone="inkMuted" style={{ marginBottom: spacing.md }}>
-          Pick a few. They help Offbeat suggest places that fit you.
-        </Text>
-
-        {interestsQuery.isPending ? (
-          <Text variant="caption" tone="inkMuted">
-            Loading interests…
-          </Text>
-        ) : interestsQuery.isError ? (
-          <View style={{ gap: spacing.sm }}>
-            <Text variant="caption" tone="inkMuted">
-              Could not load the interest list.
-            </Text>
-            <Button
-              label="Try again"
-              variant="ghost"
-              size="sm"
-              onPress={() => interestsQuery.refetch()}
-              style={{ alignSelf: 'flex-start' }}
-            />
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {catalog.map((interest) => {
-              const isSelected = selected.includes(interest.key);
-              return (
-                <Chip
-                  key={interest.key}
-                  label={interest.label}
-                  selected={isSelected}
-                  disabled={!isSelected && selected.length >= MAX_INTERESTS}
-                  onPress={() => toggleInterest(interest.key)}
-                />
-              );
-            })}
-          </View>
-        )}
-
-        {selected.length >= MAX_INTERESTS ? (
-          <Text variant="caption" tone="inkMuted" style={{ marginTop: spacing.sm }}>
-            That is the maximum. Remove one to add another.
-          </Text>
-        ) : null}
-      </View>
-
-      <Button
-        label="Save changes"
-        onPress={handleSave}
-        loading={saving}
-        style={{ marginTop: spacing.xxxl }}
-      />
-
-      <Text variant="caption" tone="inkMuted" align="center" style={{ marginTop: spacing.md }}>
-        Your username, @{user.username}, stays the same.
-      </Text>
-    </Screen>
-  );
+  return <Screen keyboard edges={['top', 'bottom']}>
+    <Header title="Edit profile" onBack={goBack} />
+    <View style={{ gap: 8 }}><Text variant="title">Make yourself{ '\n' }at home.</Text><Text style={{ color: c.muted }}>A familiar face. A little about you.</Text></View>
+    <View style={{ alignItems: 'center', gap: 12, paddingVertical: 8 }}><Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" onPress={changePhoto} disabled={uploading || busy}><Avatar user={user} size={104} /><View style={{ position: 'absolute', bottom: 0, right: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: c.brandSurface, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: c.background }}><Icon name="camera" size={14} color={c.lime} /></View></Pressable><Button title={uploading ? 'Uploading photo…' : 'Change photo'} variant="quiet" loading={uploading} onPress={changePhoto} disabled={busy} style={{ minHeight: 44, paddingVertical: 8 }} /><Text variant="caption">JPG, PNG or WebP · Up to 5 MB</Text>{photoSaved && <Text accessibilityRole="alert" variant="caption" style={{ color: c.green }}>Your new photo is saved.</Text>}</View>
+    <Notice message={error} />
+    <Field label="Display name" value={name} onChangeText={(v) => { setName(v); setFields({}); }} maxLength={40} autoComplete="name" error={fields.displayName} editable={!busy} />
+    <View style={{ gap: 8 }}><Field label="About you" value={bio} onChangeText={setBio} maxLength={160} multiline placeholder="Coffee corners, coastal walks, and taking the long way home…" error={fields.bio} editable={!busy} /><Text variant="caption" style={{ textAlign: 'right' }}>{bio.length}/160</Text></View>
+    <View style={[layout.card, { padding: 18, gap: 8 }]}><Text variant="caption">Username</Text><Text variant="label">@{user?.username}</Text><Text variant="caption">Your username is your permanent community handle.</Text></View>
+    <Button title="Save changes" icon="check" loading={busy} disabled={uploading} onPress={save} />
+  </Screen>;
 }

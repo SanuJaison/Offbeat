@@ -1,6 +1,6 @@
 {
   "name": "offbeat-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Offbeat REST API",
   "type": "module",
@@ -8,17 +8,23 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "smoke": "node scripts/smoke-auth.mjs && node scripts/smoke-profile.mjs && node scripts/smoke-places.mjs",
-    "smoke:auth": "node scripts/smoke-auth.mjs",
-    "smoke:profile": "node scripts/smoke-profile.mjs",
-    "smoke:places": "node scripts/smoke-places.mjs",
-    "seed:places": "node scripts/seed-places.mjs"
+    "test": "node --test tests/unit.test.js tests/spots.test.js tests/posts.test.js tests/visits.test.js tests/feed-ranking.test.js tests/community.test.js tests/account.test.js tests/push.test.js tests/deployment.test.js",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:spots": "node scripts/smoke-spots.mjs",
+    "smoke:posts": "node scripts/smoke-posts.mjs",
+    "smoke:privacy": "node scripts/smoke-privacy.mjs",
+    "smoke:visits": "node scripts/smoke-visits.mjs",
+    "smoke:community": "node scripts/smoke-community.mjs",
+    "smoke:account": "node scripts/smoke-account.mjs",
+    "smoke:lifecycle": "node scripts/smoke-lifecycle.mjs",
+    "smoke:push": "node scripts/smoke-push.mjs",
+    "push:status": "node scripts/push-status.mjs",
+    "cleanup:media": "node scripts/cleanup-media.mjs"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22 <23"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
@@ -28,8 +34,11 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.1",
-    "morgan": "^1.12.1",
     "multer": "^2.5.0",
+    "socket.io": "^4.8.4",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
   }
 }

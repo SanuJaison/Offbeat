@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import mongoose from 'mongoose';
+// This process enables only a synthetic project. It never starts the server's
+// worker and every queue invocation supplies the fake transport below.
+process.env.EXPO_PUSH_ENABLED = 'true';
+process.env.EXPO_PROJECT_ID = '11111111-1111-4111-8111-111111111111';
+process.env.EXPO_ACCESS_TOKEN = '';
+const { default: app } = await import('../src/app.js');
+const { env } = await import('../src/config/env.js');
+const { connectDatabase, disconnectDatabase } = await import('../src/config/db.js');
+const { User } = await import('../src/models/User.js');
+const { Session } = await import('../src/models/Session.js');
+const { PushDevice, PushDelivery } = await import('../src/models/Push.js');
+const { Notification } = await import('../src/models/Notification.js');
+const { Collection, CollectionItem } = await import('../src/models/Collection.js');
+const { Conversation, Message } = await import('../src/models/Conversation.js');
+const { Follow, UserBlock } = await import('../src/models/Social.js');
+const { queueNotification } = await import('../src/services/notifications.js');
+const { queuePushNotification, runPushQueue, prunePushDevices } = await import('../src/services/push-delivery.js');
+const { transaction } = await import('../src/services/transaction.js');
+if (env.production || !['offbeat_fresh', 'offbeat_test'].includes(env.databaseName)) throw new Error('Use a development fresh/test database.');
+const nativeFetch = globalThis.fetch; let externalFetchAttempts = 0;
+globalThis.fetch = (url, options) => {
+  if (!String(url).startsWith('http://127.0.0.1:')) { externalFetchAttempts++; throw new Error('External HTTP is forbidden in push checks'); }
+  return nativeFetch(url, options);
+};
+const suffix = randomBytes(5).toString('hex'); const users = []; const password = `Offbeat-${suffix}!`; let server; let base; let passed = 0; let sequence = 0;
+const sent = []; const receipts = []; let sendBehavior; let receiptBehavior;
+const transport = { async send(message) { sent.push(message); return sendBehavior ? sendBehavior(message) : { status: 'ok', id: `fake-ticket-${sent.length}` }; }, async receipt(id) { receipts.push(id); return receiptBehavior ? receiptBehavior(id) : { status: 'ok' }; } };
+function check(label, condition) { assert.ok(condition, label); passed++; console.log(`PASS ${label}`); }
+async function api(path, { method = 'GET', body, token } = {}) { const response = await fetch(`${base}${path}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(90000) }); const text = await response.text(); return { status: response.status, data: text ? JSON.parse(text) : null }; }
+async function good(path, options = {}, status = 200) { const result = await api(path, options); assert.equal(result.status, status, `${options.method || 'GET'} ${path}: ${result.data?.code || result.status}`); return result.data?.data; }
+const tokenFor = (label) => `ExpoPushToken[fixture_${suffix}_${label}]`;
+const registration = (label) => ({ expoPushToken: tokenFor(label), platform: 'android', projectId: env.push.projectId });
+async function queue(recipient, sender, extra = {}) {
+  const input = { recipient, sender, type: 'follow', key: `push-test:${suffix}:${++sequence}`, referenceType: 'user', referenceId: sender, ...extra };
+  await transaction((session) => queueNotification(input, session));
+  const notification = await Notification.findOne({ key: input.key });
+  const jobs = notification ? await PushDelivery.find({ notification: notification._id }) : [];
+  return { notification, jobs, job: jobs[0] };
+}
+const run = (jobs, options = {}) => runPushQueue({ transport, onlyIds: jobs.map((job) => job._id), ...options });
+const due = (job) => PushDelivery.updateOne({ _id: job._id }, { $set: { nextAttemptAt: new Date(0), lockedUntil: new Date(0) } });
+const state = async (job) => (await PushDelivery.findById(job._id))?.state;
+try {
+  for (let attempt = 0; ; attempt++) { try { await connectDatabase(); break; } catch (error) { await disconnectDatabase(); if (attempt >= 2) throw error; console.log('Retrying transient Atlas setup before any fixture or push operation.'); await delay(1500); } }
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+  server = await new Promise((resolve) => { const instance = app.listen(0, '127.0.0.1', () => resolve(instance)); }); base = `http://127.0.0.1:${server.address().port}/api`;
+  for (const role of ['owner', 'sender', 'other']) users.push(await good('/auth/register', { method: 'POST', body: { username: `ps_${role}_${suffix}`, email: `ps_${role}_${suffix}@example.com`, displayName: 'Push Test', password } }, 201));
+  const [owner, sender, other] = users.map((user) => user.tokens.accessToken); const [ownerId, senderId, otherId] = users.map((user) => user.user.id);
+  check('Device registration requires an authenticated session', (await api('/users/me/push-devices')).status === 401);
+  env.push.enabled = false;
+  check('Unconfigured delivery stays unavailable and registration does not opt in', !(await good('/users/me/push-devices', { token: owner })).available && (await api('/users/me/push-devices', { method: 'POST', token: owner, body: registration('owner') })).status === 503);
+  env.push.enabled = true;
+  check('Different projects cannot register through this API', (await api('/users/me/push-devices', { method: 'POST', token: owner, body: { ...registration('owner'), projectId: '22222222-2222-4222-8222-222222222222' } })).data.code === 'push_project_mismatch');
+  const first = await good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('owner') });
+  check('Explicit registration enables only the current session without echoing secrets', first.available && first.enabled && first.devices.length === 1 && !JSON.stringify(first).includes(tokenFor('owner')) && !JSON.stringify(first).includes('tokenHash'));
+  const deviceId = first.devices[0].id;
+  await Promise.all([1, 2].map(() => good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('owner') })));
+  check('Repeated and concurrent registration is idempotent', await PushDevice.countDocuments({ user: ownerId }) === 1 && (await PushDevice.findById(deviceId)).revision === 1);
+  const rotatedSession = await good('/auth/refresh', { method: 'POST', body: { refreshToken: users[0].tokens.refreshToken } }); users[0].tokens.refreshToken = rotatedSession.tokens.refreshToken;
+  check('Refresh rotation retains the same session-bound opt-in', (await good('/users/me/push-devices', { token: rotatedSession.tokens.accessToken })).enabled);
+  const rotatedDevice = await good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('rotated') });
+  check('A provider token rotation replaces the current-session binding safely', rotatedDevice.enabled && rotatedDevice.devices.length === 1 && await PushDevice.countDocuments({ user: ownerId }) === 1);
+  await good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('owner') });
+  await good('/users/me/push-devices', { method: 'DELETE', token: sender, body: { expoPushToken: tokenFor('owner') } });
+  check('Another account cannot inspect or revoke the device', !(await good('/users/me/push-devices', { token: sender })).enabled && Boolean(await PushDevice.exists({ user: ownerId })));
+  const secondLogin = await good('/auth/login', { method: 'POST', body: { email: users[0].user.email, password } });
+  check('Another session on the same account does not inherit opt-in', !(await good('/users/me/push-devices', { token: secondLogin.tokens.accessToken })).enabled);
+  await good(`/users/${ownerId}/follow`, { method: 'POST', token: sender });
+  const follow = await Notification.findOne({ recipient: ownerId, sender: senderId, type: 'follow' }); const followJob = await PushDelivery.findOne({ notification: follow._id });
+  check('The real follow transaction durably queues one delivery per opted-in device', Boolean(followJob) && followJob.state === 'pending' && followJob.deviceRevision >= 1);
+  await Promise.all([run([followJob]), run([followJob])]);
+  check('Concurrent queue workers claim one send', sent.length === 1 && await state(followJob) === 'receipt');
+  check('An accepted ticket is kept pending until a provider receipt is checked', (await PushDelivery.findById(followJob._id)).ticketId === 'fake-ticket-1' && receipts.length === 0);
+  check('Lock-screen content contains no private text, names or arbitrary URLs', sent[0].title === 'Offbeat' && sent[0].body === 'You have new activity on Offbeat.' && Object.keys(sent[0].data).sort().join(',') === 'notificationId,recipientId,reference' && sent[0].data.reference.type === 'user');
+  await good(`/notifications/${follow.id}/read`, { method: 'PATCH', token: owner }); await due(followJob); await run([followJob]);
+  check('Receipts are checked even if the in-app notification was read after sending', receipts.length === 1 && await state(followJob) === 'complete');
+  await transaction((session) => queuePushNotification(follow, session));
+  check('Requeueing the same notification and device revision cannot duplicate delivery', await PushDelivery.countDocuments({ notification: follow._id }) === 1);
+  const rollbackKey = `push-rollback:${suffix}`;
+  try { await transaction(async (session) => { await queueNotification({ recipient: ownerId, sender: senderId, type: 'follow', key: rollbackKey, referenceType: 'user', referenceId: senderId }, session); throw new Error('Rollback'); }); } catch {}
+  check('Notification and delivery queue entries roll back together', !(await Notification.exists({ key: rollbackKey })));
+  const preference = await queue(ownerId, senderId); const beforeSuppression = sent.length;
+  await good('/users/me/notification-preferences', { method: 'PATCH', token: owner, body: { follows: false } }); await run(preference.jobs);
+  check('Changing preferences suppresses an already queued send', await state(preference.job) === 'cancelled' && sent.length === beforeSuppression);
+  const optedOut = await queue(ownerId, senderId); check('Disabled categories do not create new push jobs', !optedOut.notification && optedOut.jobs.length === 0);
+  await good('/users/me/notification-preferences', { method: 'PATCH', token: owner, body: { follows: true } });
+  const read = await queue(ownerId, senderId); await good(`/notifications/${read.notification.id}/read`, { method: 'PATCH', token: owner }); await run(read.jobs);
+  check('Reading a notification before dispatch cancels the unnecessary push', await state(read.job) === 'cancelled');
+  const blocked = await queue(ownerId, senderId); await good(`/users/${senderId}/block`, { method: 'POST', token: owner }); await run(blocked.jobs);
+  check('A later bilateral block prevents queued delivery', await state(blocked.job) === 'cancelled' && sent.length === beforeSuppression);
+  await good(`/users/${senderId}/block`, { method: 'DELETE', token: owner });
+  const conversation = (await good('/conversations', { method: 'POST', token: owner, body: { participantId: senderId } }, 201)).conversation;
+  const membership = await queue(ownerId, senderId, { type: 'message', referenceType: 'conversation', referenceId: conversation.id });
+  await Conversation.updateOne({ _id: conversation.id }, { $set: { participants: [senderId, otherId] } }); await run(membership.jobs);
+  check('Conversation membership is checked again immediately before dispatch', await state(membership.job) === 'cancelled');
+  await Conversation.updateOne({ _id: conversation.id }, { $set: { participants: [ownerId, senderId] } });
+  const collection = (await good('/collections', { method: 'POST', token: sender, body: { title: 'Push privacy test', visibility: 'public' } }, 201)).collection;
+  const privateReference = await queue(ownerId, senderId, { type: 'collection', referenceType: 'collection', referenceId: collection.id });
+  await good(`/collections/${collection.id}`, { method: 'PATCH', token: sender, body: { visibility: 'private' } }); await run(privateReference.jobs);
+  check('A collection made private is not exposed by stale push data', await state(privateReference.job) === 'cancelled');
+  const missing = await queue(ownerId, senderId, { type: 'mention', referenceType: 'post', referenceId: new mongoose.Types.ObjectId() }); await run(missing.jobs);
+  check('Deleted or missing referenced content is not dispatched', await state(missing.job) === 'cancelled');
+  const oldAccount = await queue(ownerId, senderId); await good('/users/me/push-devices', { method: 'POST', token: other, body: registration('owner') });
+  check('Token reuse transfers the binding and cancels the former account’s jobs', !(await good('/users/me/push-devices', { token: owner })).enabled && (await good('/users/me/push-devices', { token: other })).enabled && await state(oldAccount.job) === 'cancelled');
+  await PushDelivery.updateOne({ _id: oldAccount.job._id }, { $set: { state: 'pending' } }); await run(oldAccount.jobs);
+  check('Captured device revisions prevent stale jobs following a transferred token', await state(oldAccount.job) === 'cancelled');
+  await good('/users/me/push-devices', { method: 'DELETE', token: owner, body: { expoPushToken: tokenFor('owner') } });
+  check('The previous account cannot revoke a transferred device', (await good('/users/me/push-devices', { token: other })).enabled);
+  await good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('new_owner') });
+  const expiry = await queue(ownerId, senderId); const ownerDevice = await PushDevice.findOne({ user: ownerId }); const ownerSession = await Session.findById(ownerDevice.session);
+  await Session.updateOne({ _id: ownerSession._id }, { $set: { expiresAt: new Date(0) } }); await run(expiry.jobs);
+  check('Expired server sessions cannot receive queued pushes', await state(expiry.job) === 'cancelled');
+  await Session.updateOne({ _id: ownerSession._id }, { $set: { expiresAt: ownerSession.expiresAt } });
+  const invalidToken = await queue(ownerId, senderId); const sibling = await queue(ownerId, senderId);
+  sendBehavior = () => ({ status: 'error', details: { error: 'DeviceNotRegistered' } }); await run(invalidToken.jobs); sendBehavior = null;
+  check('Invalid token tickets remove the token and cancel sibling jobs', !(await PushDevice.exists({ _id: ownerDevice._id })) && await state(sibling.job) === 'cancelled');
+  await good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('receipt_owner') });
+  const invalidReceipt = await queue(ownerId, senderId); await run(invalidReceipt.jobs); await due(invalidReceipt.job);
+  receiptBehavior = () => ({ status: 'error', details: { error: 'DeviceNotRegistered' } }); await run(invalidReceipt.jobs); receiptBehavior = null;
+  check('Invalid token receipts also revoke registration', !(await good('/users/me/push-devices', { token: owner })).enabled);
+  await good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('retry_owner') });
+  const refreshedNative = await queue(ownerId, senderId); await run(refreshedNative.jobs); await due(refreshedNative.job);
+  const generation = `native-rotation-${suffix}`;
+  receiptBehavior = async () => { await good('/users/me/push-devices', { method: 'POST', token: owner, body: { ...registration('retry_owner'), registrationId: generation } }); return { status: 'error', details: { error: 'DeviceNotRegistered' } }; };
+  await run(refreshedNative.jobs); receiptBehavior = null;
+  const currentDevice = await PushDevice.findOne({ user: ownerId });
+  check('An old receipt cannot revoke a refreshed native registration with the same Expo token', Boolean(currentDevice) && currentDevice.revision > refreshedNative.job.deviceRevision && await state(refreshedNative.job) === 'cancelled');
+  await good('/users/me/push-devices', { method: 'POST', token: owner, body: { ...registration('retry_owner'), registrationId: generation } });
+  check('Retrying the same registration generation stays idempotent', (await PushDevice.findById(currentDevice._id)).revision === currentDevice.revision);
+  const handoffRevoked = await queue(ownerId, senderId); const beforeHandoff = sent.length;
+  await run(handoffRevoked.jobs, { beforeDispatch: async () => { await good('/users/me/push-devices', { method: 'DELETE', token: owner, body: {} }); } });
+  check('Revocation during eligibility prevents the final provider handoff', sent.length === beforeHandoff && await state(handoffRevoked.job) === 'cancelled');
+  await good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('handoff_owner') });
+  const handoffTransfer = await queue(ownerId, senderId);
+  await run(handoffTransfer.jobs, { beforeDispatch: async () => { await good('/users/me/push-devices', { method: 'POST', token: other, body: registration('handoff_owner') }); } });
+  check('A token transferred during eligibility cannot receive the former account’s push', sent.length === beforeHandoff && await state(handoffTransfer.job) === 'cancelled');
+  await good('/users/me/push-devices', { method: 'POST', token: owner, body: registration('clock_owner') });
+  const clockJobs = [await queue(ownerId, senderId), await queue(ownerId, senderId), await queue(ownerId, senderId)]; let virtualTime = Date.now(); const initialTime = virtualTime; const beforeClock = sent.length;
+  await PushDelivery.updateOne({ _id: clockJobs[1].job._id }, { $set: { expiresAt: new Date(initialTime + 60000) } });
+  sendBehavior = () => { if (virtualTime === initialTime) virtualTime += 70000; return { status: 'ok', id: `clock-ticket-${sent.length}` }; };
+  await run(clockJobs.map((item) => item.job), { limit: 3, clock: () => new Date(virtualTime) }); sendBehavior = null;
+  check('Long sequential batches refresh clocks before expiry checks and renewed handoff leases', sent.length === beforeClock + 2 && await state(clockJobs[1].job) === 'cancelled' && (await PushDelivery.findById(clockJobs[2].job._id)).handoffAuthorizedAt.getTime() === virtualTime);
+  const retryable = await queue(ownerId, senderId); sendBehavior = () => { throw Object.assign(new Error('Fake provider outage'), { code: 'provider_rate_limited', retryable: true }); };
+  await run(retryable.jobs); const delayed = await PushDelivery.findById(retryable.job._id); const noEarlyRetry = await run(retryable.jobs);
+  check('Transient failures back off without an immediate second send', delayed.state === 'pending' && delayed.attempts === 1 && delayed.nextAttemptAt > new Date() && noEarlyRetry.processed === 0);
+  sendBehavior = null; await due(retryable.job); await run(retryable.jobs); check('A delayed transient send can recover', await state(retryable.job) === 'receipt' && (await PushDelivery.findById(retryable.job._id)).attempts === 2);
+  const permanent = await queue(ownerId, senderId); sendBehavior = () => ({ status: 'error', details: { error: 'MismatchSenderId' } }); await run(permanent.jobs); sendBehavior = null;
+  check('Invalid platform credentials fail safely without retry storms', await state(permanent.job) === 'failed');
+  const bounded = await queue(ownerId, senderId); sendBehavior = () => { throw Object.assign(new Error('Fake outage'), { code: 'provider_unavailable', retryable: true }); };
+  for (let attempt = 0; attempt < 5; attempt++) { await due(bounded.job); await run(bounded.jobs); } sendBehavior = null;
+  check('Delivery retry attempts are durably bounded', await state(bounded.job) === 'failed' && (await PushDelivery.findById(bounded.job._id)).attempts === 5 && (await run(bounded.jobs)).processed === 0);
+  const expiredJob = await queue(ownerId, senderId); await PushDelivery.updateOne({ _id: expiredJob.job._id }, { $set: { expiresAt: new Date(0) } }); const beforeExpiry = sent.length; await run(expiredJob.jobs);
+  check('Expired notifications are discarded instead of delivered late', await state(expiredJob.job) === 'cancelled' && sent.length === beforeExpiry);
+  await good('/users/me/push-devices', { method: 'POST', token: secondLogin.tokens.accessToken, body: registration('second_session') });
+  const staleDevice = await PushDevice.findOne({ user: ownerId, tokenHash: (await import('../src/services/push-devices.js')).pushTokenHash(tokenFor('second_session')) });
+  await Session.deleteOne({ _id: staleDevice.session }); await prunePushDevices({ onlyIds: [staleDevice._id] });
+  check('Stale device cleanup removes registrations whose session disappeared', !(await PushDevice.exists({ _id: staleDevice._id })));
+  const logoutJob = await queue(ownerId, senderId);
+  const [logout] = await Promise.all([api('/auth/logout', { method: 'POST', body: { refreshToken: users[0].tokens.refreshToken } }), api('/users/me/push-devices', { method: 'POST', token: owner, body: registration('logout_race') })]);
+  check('Logout racing registration cannot leave a live device binding', logout.status === 204 && await PushDevice.countDocuments({ user: ownerId }) === 0 && logoutJob.jobs.length > 0 && (await PushDelivery.find({ _id: { $in: logoutJob.jobs.map((job) => job._id) } })).every((job) => job.state === 'cancelled'));
+  const accountJob = await queue(otherId, senderId); await good('/users/me', { method: 'DELETE', token: other, body: { password } }, 204);
+  check('Account deletion atomically removes push devices and queued records', await PushDevice.countDocuments({ user: otherId }) === 0 && await PushDelivery.countDocuments({ recipient: otherId }) === 0 && accountJob.jobs.length > 0);
+  const returning = await good('/auth/login', { method: 'POST', body: { email: users[0].user.email, password } }); await good('/users/me/push-devices', { method: 'POST', token: returning.tokens.accessToken, body: registration('sender_deletion') });
+  const removedSender = await queue(ownerId, senderId); await good('/users/me', { method: 'DELETE', token: sender, body: { password } }, 204);
+  check('Deleting a sender removes related queued alerts without deleting recipient devices', await PushDelivery.countDocuments({ _id: removedSender.job._id }) === 0 && await PushDevice.countDocuments({ user: ownerId }) === 1);
+  check('No Expo or other external HTTP request was attempted', externalFetchAttempts === 0);
+} catch (error) { console.error(`FAIL ${error.name === 'AssertionError' || error.message.startsWith('MongoDB connection failed.') ? error.message : `Push check failed (${error.name}${Number.isInteger(error.code) ? ` ${error.code}` : ''}).`}`); console.error(error.stack.split('\n').slice(1, 3).join('\n')); process.exitCode = 1; }
+finally {
+  const ids = users.map((account) => account.user.id);
+  if (ids.length) {
+    const collections = await Collection.find({ owner: { $in: ids } }).distinct('_id'); const conversations = await Conversation.find({ participants: { $in: ids } }).distinct('_id');
+    await PushDelivery.deleteMany({ recipient: { $in: ids } }); await PushDevice.deleteMany({ user: { $in: ids } });
+    await Notification.deleteMany({ $or: [{ sender: { $in: ids } }, { recipient: { $in: ids } }] }); await CollectionItem.deleteMany({ collection: { $in: collections } }); await Collection.deleteMany({ _id: { $in: collections } });
+    await Message.deleteMany({ conversation: { $in: conversations } }); await Conversation.deleteMany({ _id: { $in: conversations } });
+    await Follow.deleteMany({ $or: [{ follower: { $in: ids } }, { following: { $in: ids } }] }); await UserBlock.deleteMany({ $or: [{ blocker: { $in: ids } }, { blocked: { $in: ids } }] }); await Session.deleteMany({ user: { $in: ids } }); await User.deleteMany({ _id: { $in: ids } });
+  }
+  if (server) await new Promise((resolve) => server.close(resolve)); await disconnectDatabase(); globalThis.fetch = nativeFetch;
+  console.log(`${passed} push checks passed with fake transport only; exact test records cleaned up.`);
+}

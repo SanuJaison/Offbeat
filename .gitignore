@@ -22,18 +22,29 @@ web-build/
 android/
 ios/
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
+*.pem
 *.mobileprovision
+google-services.json
+GoogleService-Info.plist
+credentials.json
+service-account*.json
+service_account*.json
+*-firebase-adminsdk-*.json
 
 # Local development uploads (Cloudinary fallback)
 server/uploads/
 
 # Testing
 coverage/
+artifacts/
 
 # Editors and OS files
+.codex/
+.agents/
 .vscode/*
 !.vscode/extensions.json
 .idea/

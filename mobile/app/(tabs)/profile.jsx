@@ -1,192 +1,50 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useSession } from '../../src/session/SessionProvider';
+import { Avatar, Button, Chip, EmptyState, Icon, IconButton, Notice, Screen, Text, layout } from '../../src/components/ui';
+import PostCard from '../../src/components/posts/PostCard';
+import { usePosts } from '../../src/lib/usePosts';
+import { fonts, useTheme, useThemedStyles } from '../../src/theme';
 
-import { resolveMediaUrl } from '../../src/api/media';
-import { useAuth } from '../../src/auth/AuthContext';
-import { Avatar } from '../../src/components/ui/Avatar';
-import { Badge } from '../../src/components/ui/Badge';
-import { Button } from '../../src/components/ui/Button';
-import { Chip } from '../../src/components/ui/Chip';
-import { EmptyState } from '../../src/components/ui/EmptyState';
-import { ImageViewer } from '../../src/components/ui/ImageViewer';
-import { Screen } from '../../src/components/ui/Screen';
-import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
-import { Section } from '../../src/components/ui/Section';
-import { SegmentedControl } from '../../src/components/ui/SegmentedControl';
-import { Text } from '../../src/components/ui/Text';
-import { APP_VERSION, RANK_LABELS } from '../../src/constants';
-import { labelForInterest, useInterests } from '../../src/hooks/useInterests';
-import { useTheme } from '../../src/theme';
-
-const THEME_OPTIONS = [
-  { label: 'System', value: 'system' },
-  { label: 'Light', value: 'light' },
-  { label: 'Dark', value: 'dark' },
-];
-
-export default function ProfileScreen() {
-  const { user, signOut } = useAuth();
-  const router = useRouter();
-  const { colors, spacing, radius, mode, scheme, setThemeMode } = useTheme();
-  const { data: interests } = useInterests();
-  const [signingOut, setSigningOut] = useState(false);
-  const [photoOpen, setPhotoOpen] = useState(false);
-
+export default function Profile() {
+  const { colors: c, mode } = useTheme();
+  const s = useThemedStyles(styles);
+  const { user, signOut, refreshUser } = useSession();
+  const [tab, setTab] = useState('Posts');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const appearanceLabel = { system: 'System', dark: 'Black', light: 'White' }[mode];
+  const feed = usePosts(tab === 'Saved' ? { saved: true } : { authorId: user?.id, ...(tab === 'Experiences' ? { type: 'experience' } : {}) });
+  useFocusEffect(useCallback(() => { refreshUser().catch(() => {}); }, [refreshUser]));
   if (!user) return null;
-
-  const avatarUri = resolveMediaUrl(user.avatar?.url);
-
-  const stats = [
-    { label: 'Reputation', value: user.reputationScore ?? 0 },
-    { label: 'Followers', value: user.followerCount ?? 0 },
-    { label: 'Following', value: user.followingCount ?? 0 },
-  ];
-
-  async function handleSignOut() {
-    setSigningOut(true);
-    try {
-      await signOut();
-    } finally {
-      setSigningOut(false);
-    }
-  }
-
-  return (
-    <Screen scroll>
-      <ScreenHeader eyebrow="Profile" title="Your corner." />
-
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing.lg,
-          marginTop: spacing.xxl,
-        }}
-      >
-        <Pressable
-          accessibilityRole="imagebutton"
-          accessibilityLabel={avatarUri ? 'View profile photo' : 'Profile photo'}
-          disabled={!avatarUri}
-          onPress={() => setPhotoOpen(true)}
-        >
-          <Avatar uri={avatarUri} name={user.displayName} size={76} />
-        </Pressable>
-
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="title" numberOfLines={1}>
-            {user.displayName}
-          </Text>
-          <Text variant="caption" tone="inkMuted">
-            @{user.username}
-          </Text>
-          <View style={{ marginTop: 2 }}>
-            <Badge label={RANK_LABELS[user.rank] ?? user.rank} />
-          </View>
-        </View>
-      </View>
-
-      <Text tone={user.bio ? 'ink' : 'inkMuted'} style={{ marginTop: spacing.lg }}>
-        {user.bio || 'No bio yet. Tell people what you look for in a place.'}
-      </Text>
-
-      {user.interests?.length > 0 ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-            marginTop: spacing.md,
-          }}
-        >
-          {user.interests.map((key) => (
-            <Chip key={key} label={labelForInterest(key, interests)} readOnly />
-          ))}
-        </View>
-      ) : null}
-
-      <Button
-        label="Edit profile"
-        variant="secondary"
-        size="sm"
-        onPress={() => router.push('/edit-profile')}
-        style={{ alignSelf: 'flex-start', marginTop: spacing.lg }}
-      />
-
-      <View
-        style={{
-          flexDirection: 'row',
-          marginTop: spacing.xl,
-          paddingVertical: spacing.lg,
-          borderRadius: radius.lg,
-          backgroundColor: colors.surface,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
-        }}
-      >
-        {stats.map((stat, index) => (
-          <View
-            key={stat.label}
-            style={{
-              flex: 1,
-              alignItems: 'center',
-              borderLeftWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
-              borderLeftColor: colors.border,
-            }}
-          >
-            <Text variant="number">{stat.value}</Text>
-            <Text variant="caption" tone="inkMuted">
-              {stat.label}
-            </Text>
-          </View>
-        ))}
-      </View>
-
-      <Section title="Appearance">
-        <SegmentedControl options={THEME_OPTIONS} value={mode} onChange={setThemeMode} />
-        <Text variant="caption" tone="inkMuted" style={{ marginTop: spacing.sm }}>
-          {mode === 'system'
-            ? `Following your device, currently ${scheme}.`
-            : `Always ${scheme}, even if your device changes.`}
-        </Text>
-      </Section>
-
-      <Section title="Achievements">
-        <EmptyState
-          compact
-          icon="ribbon-outline"
-          title="No badges yet"
-          message="Badges arrive as you contribute spots and honest experiences."
-        />
-      </Section>
-
-      <Section title="Your contributions">
-        <EmptyState
-          compact
-          icon="images-outline"
-          title="Nothing shared yet"
-          message="Spots and experiences you publish will live here."
-        />
-      </Section>
-
-      <Button
-        label="Sign out"
-        variant="secondary"
-        onPress={handleSignOut}
-        loading={signingOut}
-        style={{ marginTop: spacing.xxxl }}
-      />
-
-      <Text variant="caption" tone="inkFaint" align="center" style={{ marginTop: spacing.lg }}>
-        Offbeat {APP_VERSION}
-      </Text>
-
-      <ImageViewer
-        visible={photoOpen}
-        uri={avatarUri}
-        onClose={() => setPhotoOpen(false)}
-        accessibilityLabel="Profile photo"
-      />
-    </Screen>
-  );
+  const header = <View style={{ gap: 22, paddingBottom: 22 }}>
+    <View style={layout.between}><Text variant="eyebrow" style={{ color: c.green }}>YOUR LITTLE CORNER</Text><IconButton name="info" label="About Offbeat" onPress={() => router.push('/about')} /></View>
+    <View style={layout.between}><View style={{ gap: 13, flex: 1 }}><Avatar user={user} size={88} /><View><Text variant="title">{user.displayName}</Text><Text style={{ color: c.muted }}>@{user.username}</Text></View></View><Pressable accessibilityRole="button" accessibilityLabel="Edit profile" style={s.edit} onPress={() => router.push('/edit-profile')}><Icon name="edit-2" size={15} /><Text variant="caption" style={{ color: c.ink }}>Edit profile</Text></Pressable></View>
+    <Text style={{ color: user.bio ? c.text : c.muted }}>{user.bio || 'Every explorer has a story. Make this space yours.'}</Text>
+    <View style={s.stats}><Stat value={user.counts?.posts ?? 0} label="Posts" /><View style={s.statLine} /><Stat value={user.followerCount ?? 0} label="Followers" onPress={() => router.push({ pathname: '/people', params: { userId: user.id, kind: 'followers' } })} /><View style={s.statLine} /><Stat value={user.followingCount ?? 0} label="Following" onPress={() => router.push({ pathname: '/people', params: { userId: user.id, kind: 'following' } })} /></View>
+    <Pressable accessibilityRole="button" accessibilityLabel="Learn about your contribution reputation" onPress={() => router.push('/reputation')} style={s.rankCard}><View style={[layout.row, { alignItems: 'flex-start' }]}><View style={s.rankIcon}><Icon name="compass" size={24} color={c.lime} /></View><View style={{ flex: 1, gap: 4 }}><Text variant="eyebrow" style={{ color: c.lime, fontSize: 9 }}>YOUR EXPLORER JOURNEY</Text><Text variant="heading" style={{ color: c.onBrand }}>{user.rank}</Text><Text variant="caption" style={{ color: c.brandMuted }}>Every meaningful contribution counts.</Text></View><Icon name="arrow-up-right" color={c.lime} size={19} /></View><View style={s.rankBottom}><Text variant="caption" style={{ color: c.brandMuted }}>Contribution reputation</Text><Text variant="label" style={{ color: c.lime }}>{user.reputationScore ?? 0} points</Text></View></Pressable>
+    {!!user.badges?.length && <View style={layout.wrap}>{user.badges.map((badge) => <Chip key={badge} label={badge.replace(/[-_]/g, ' ')} icon="award" />)}</View>}
+    <Setting icon="sliders" title="Your kind of places" subtitle={user.interests?.length ? user.interests.length + ' interests picked for your next adventure' : 'Choose what sparks your curiosity'} onPress={() => router.push('/interests')} />
+    <Setting icon="map-pin" title="Your visits" subtitle="A private journal of places you’ve been" onPress={() => router.push('/visits')} />
+    <Setting icon="layers" title="Your collections" subtitle="Gather places and stories into little plans" onPress={() => router.push('/collections')} />
+    <Setting icon="download" title="Saved for offline" subtitle="Read your saved stories on this device" onPress={() => router.push('/saved-offline')} />
+    <Setting icon="bell" title="Notifications" subtitle="Catch up, and choose what reaches you" onPress={() => router.push('/notifications')} />
+    <Setting icon={mode === 'dark' ? 'moon' : mode === 'light' ? 'sun' : 'monitor'} title="Appearance" subtitle={appearanceLabel} onPress={() => router.push('/appearance')} />
+    <Setting icon="user-x" title="Blocked explorers" subtitle="Manage who you see and hear from" onPress={() => router.push({ pathname: '/people', params: { kind: 'blocked' } })} />
+    <Setting icon="shield" title="Account" subtitle="Your account and deletion controls" onPress={() => router.push('/account')} />
+    <View style={{ height: 1, backgroundColor: c.line }} />
+    <View style={layout.row}>{['Posts', 'Experiences', 'Saved'].map((item) => <Chip key={item} label={item} selected={tab === item} onPress={() => setTab(item)} style={{ flex: 1, paddingHorizontal: 7 }} />)}</View>
+    <Notice message={feed.error || error} onRetry={feed.refresh} />
+  </View>;
+  return <Screen scroll={false} contentStyle={{ paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, gap: 0 }}><FlatList data={feed.posts} keyExtractor={(post) => post.id} contentContainerStyle={{ padding: 24, paddingTop: 12, paddingBottom: 32 }} ListHeaderComponent={header} renderItem={({ item }) => <PostCard post={item} onChange={(post) => { if (tab === 'Saved' && !post.viewer?.saved) feed.remove(post.id); else feed.update(post); refreshUser().catch(() => {}); }} />} ItemSeparatorComponent={() => <View style={{ height: 18 }} />} refreshing={feed.loading && feed.posts.length > 0} onRefresh={() => { feed.refresh(); refreshUser().catch(() => {}); }} initialNumToRender={3} windowSize={7} ListEmptyComponent={feed.loading ? <ActivityIndicator color={c.green} style={{ padding: 35 }} /> : !feed.error ? <EmptyState compact icon={tab === 'Saved' ? 'bookmark' : 'camera'} title={tab === 'Saved' ? 'A collection of possibilities.' : 'Your stories start somewhere.'} description={tab === 'Saved' ? 'Tap the bookmark on a post to keep it here for another day.' : 'Share a place or a little moment from your day out.'} action={<Button title={tab === 'Saved' ? 'Find a little inspiration' : 'Share your story'} variant="secondary" onPress={() => router.push(tab === 'Saved' ? '/discover' : '/create')} />} /> : null} ListFooterComponent={<View style={{ gap: 18, paddingTop: 22 }}>{feed.cursor && <Button title="See more" variant="secondary" loading={feed.loadingMore} onPress={feed.more} />}<Button title="Sign out" variant="quiet" icon="log-out" loading={busy} onPress={async () => { setBusy(true); try { await signOut(); } catch (failure) { setError(failure.message); } finally { setBusy(false); } }} /></View>} /></Screen>;
 }
+function Stat({ value, label, onPress }) {
+  const { colors: c } = useTheme();
+  return <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={value + ' ' + label} style={{ flex: 1, gap: 4, alignItems: 'center', minHeight: 48 }}><Text style={{ fontFamily: fonts.bold, color: c.ink, fontSize: 24, lineHeight: 29 }}>{value}</Text><Text variant="caption">{label}</Text></Pressable>;
+}
+function Setting({ icon, title, subtitle, onPress }) {
+  const s = useThemedStyles(styles);
+  return <Pressable accessibilityRole="button" accessibilityLabel={title + ', ' + subtitle} onPress={onPress} style={[layout.between, { paddingVertical: 5 }]}><View style={[layout.row, { flex: 1 }]}><View style={s.settingIcon}><Icon name={icon} size={19} /></View><View style={{ flex: 1 }}><Text variant="label">{title}</Text><Text variant="caption">{subtitle}</Text></View></View><Icon name="chevron-right" size={18} /></Pressable>;
+}
+const styles = (c) => StyleSheet.create({ edit: { minHeight: 42, borderWidth: 1, borderColor: c.line, borderRadius: 20, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: c.surface }, stats: { flexDirection: 'row', alignItems: 'center', paddingVertical: 20, backgroundColor: c.surface, borderRadius: 20, borderWidth: 1, borderColor: c.line }, statLine: { width: 1, height: 30, backgroundColor: c.line }, rankCard: { backgroundColor: c.brandSurface, borderRadius: 23, padding: 22, gap: 20 }, rankIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: c.brandOverlay, borderRadius: 15 }, rankBottom: { borderTopWidth: 1, borderTopColor: c.brandBorder, paddingTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, settingIcon: { width: 44, height: 44, backgroundColor: c.softGreen, alignItems: 'center', justifyContent: 'center', borderRadius: 15 } });

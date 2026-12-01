@@ -5,7 +5,7 @@
     "scheme": "offbeat",
     "version": "0.1.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/offbeat-05-icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
@@ -14,14 +14,14 @@
     "android": {
       "package": "com.offbeat.app",
       "adaptiveIcon": {
-        "backgroundColor": "#FBF7F0",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/offbeat-05-mark.png",
+        "monochromeImage": "./assets/offbeat-05-mark.png"
       }
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/offbeat-05-icon.png",
+      "name": "Offbeat — Find your somewhere"
     },
     "plugins": [
       "expo-router",
@@ -29,23 +29,48 @@
       "expo-image",
       "expo-font",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos for your Offbeat profile, spots, and experiences.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Offbeat uses your location to pin the place you are adding."
+          "locationWhenInUsePermission": "Offbeat uses your location only when you ask to find nearby spots or confirm a visit.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false
         }
       ],
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/offbeat-05-mark.png",
+          "imageWidth": 184,
           "resizeMode": "contain",
-          "backgroundColor": "#FBF7F0",
+          "backgroundColor": "#FFFFFF",
           "dark": {
-            "backgroundColor": "#121014"
+            "image": "./assets/offbeat-05-splash-dark.png",
+            "backgroundColor": "#000000"
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "maps": {
+        "androidEnabled": false
+      },
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "67a793a5-29b4-40ce-bba4-c80aa2b4d375"
+      }
+    },
+    "owner": "sanujaison"
   }
 }

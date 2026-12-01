@@ -1,39 +1,18 @@
 import mongoose from 'mongoose';
 import { env } from './env.js';
 
-const CONNECTION_STATES = {
-  0: 'disconnected',
-  1: 'connected',
-  2: 'connecting',
-  3: 'disconnecting',
-};
-
-function redactCredentials(uri) {
-  return uri.replace(/\/\/([^:/@]+):([^@]+)@/, '//$1:****@');
-}
+// Models can be imported before connect() completes; keep initialization buffered.
+// Requests only start after connection and index creation have succeeded.
+mongoose.set('bufferTimeoutMS', 5000);
 
 export async function connectDatabase() {
   try {
-    await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 8000 });
-  } catch (error) {
-    throw new Error(
-      `Could not connect to MongoDB at ${redactCredentials(env.mongoUri)}.\n` +
-        'Start the local MongoDB service, or set MONGODB_URI to an Atlas connection string.\n' +
-        `Original error: ${error.message}`,
-    );
+    await mongoose.connect(env.mongoUri, { dbName: env.databaseName, serverSelectionTimeoutMS: 10000 });
+  } catch {
+    // Driver errors can contain credentials or the connection string. Keep startup output safe.
+    throw new Error('MongoDB connection failed. Check the Atlas network allowlist and service environment connection settings.');
   }
-
-  console.log(`[db] connected to "${mongoose.connection.name}" on ${mongoose.connection.host}`);
 }
 
-export async function disconnectDatabase() {
-  await mongoose.disconnect();
-}
-
-export function databaseState() {
-  return CONNECTION_STATES[mongoose.connection.readyState] ?? 'unknown';
-}
-
-export function databaseName() {
-  return mongoose.connection.name || null;
-}
+export function disconnectDatabase() { return mongoose.disconnect(); }
+export function databaseConnected() { return mongoose.connection.readyState === 1; }
