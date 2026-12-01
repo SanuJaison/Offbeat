@@ -184,22 +184,26 @@ A public HTTPS API, real EAS project, signing credentials, standalone Android ma
 
 There is no usable Android SDK/emulator, connected test phone or iOS runtime in this Windows workspace. Native push permission prompts and foreground/background/closed-app delivery and taps, maps/GPS, SecureStore, offline cold starts and native layout/accessibility remain untested. Browser checks and native bundle exports do not establish these results. See [release-readiness.md](release-readiness.md) for the exact setup and native test matrix.
 
-## 2 December continuation — free maps and hosted API
+## Earlier 2 December checkpoint — Render and APK preparation
+
+This checkpoint predates the Render deployment and OpenFreeMap migration recorded below. Its missing-API status and Google Maps key requirements are historical, not current release requirements.
+
+- The user reported Expo Go's generic blue error screen. The local API and Metro responded over loopback and the current LAN address. The Android SDK 58 manifest and its 6,924,193-byte JavaScript bundle returned HTTP 200. This did not establish phone-to-PC connectivity or reproduce the phone's error; its exact cause remained unconfirmed. No firewall rules were changed.
+- Expo account access was verified and `@sanujaison/offbeat` was created and linked in `mobile/app.json`, with the selected app icon. No native build or APK had been produced at this checkpoint.
+- At that point, preview builds required a public HTTPS API and the linked Expo project. Without an Android Maps key, preview used an explicit external-Maps fallback; production required an embedded Maps key. The preview preflight then failed only for the missing public HTTPS API. The OpenFreeMap migration below superseded those map-key requirements.
+- Mobile unit checks passed **32/32**, including five release-configuration checks. Backend unit checks passed **30/30**, including bounded proxy trust, proxied rate limits, unthrottled database-aware health probes and production CORS checks.
+- `render.yaml` and the deployment guide prepared one free preview service with manual deploys, Node 22 and no committed secrets. Render sign-in and deployment were still required at this checkpoint; no paid service or deployment had been created yet.
+- Publication review excluded environment files, local agent state, credentials and generated test artifacts. The one-off fixture cleanup script was archived under ignored artifacts; configured secret values were not found in the reviewed source candidates.
+
+## Latest 2 December continuation — free maps and hosted API
 
 The earlier missing-Expo-project/public-API status and Google Maps key requirements are historical. The [Expo project](https://expo.dev/accounts/sanujaison/projects/offbeat) is linked, and the [Render API](https://offbeat-api-gqgt.onrender.com/api) is deployed and configured for EAS preview builds.
 
 Native maps now use MapLibre React Native 11.5.2 with OpenFreeMap Liberty/Dark styles. Source review confirmed the native attribution control remains enabled and OpenFreeMap has an additional credit link. Expo Go cannot load this native module and uses external Maps links; web retains its existing external-map view. No offline region download or bulk tile collection was added. Provider attribution, free commercial use and runtime requirements were checked against the [OpenFreeMap documentation](https://openfreemap.org/), [terms](https://openfreemap.org/tos/) and [MapLibre Expo setup](https://maplibre.org/maplibre-react-native/docs/setup/expo/).
 
 - Mobile unit checks: **36/36 passed**, including four new map availability/geometry checks. The dependency installation reported **0 audit findings**.
-- Preview/production preflight now requires the MapLibre plugin and OpenFreeMap provider setting; no Google Maps key is required. Firebase/FCM credentials remain an independent opt-in push requirement.
-- The all-platform export for this map change is pending. A fresh native build is required; earlier APK jobs or bundles do not establish the new map's runtime behavior.
+- Preview/production preflight now requires the MapLibre plugin and OpenFreeMap provider setting; no Google Maps key is required. Preview preflight with the Render HTTPS API and Expo configuration introspection both exited **0**. Firebase/FCM credentials remain an independent opt-in push requirement.
+- The final Android/iOS/web export completed in `artifacts/free-map-export/`, with log `artifacts/free-map-export-final.log`: web **1,059 modules**, Android **1,441** and iOS **1,444**. Native Hermes bundles and the web index were verified. Parsed source maps confirmed that `SpotMap.native.jsx` and `native-map.js` exactly matched the committed native code. The host retained the process handle after export completion, so no captured final exit code is claimed.
+- The online Expo dependency check encountered `ECONNRESET`. The offline bundled SDK check reported dependencies up to date and exited **0**, with its offline reliability warning; it is not recorded as a successful online check.
+- Replacement EAS preview build `faa23a64-7ff1-4349-a061-50a07341a2ad` is **pending** at this checkpoint. No successful APK build or install is claimed. Earlier build jobs do not establish the new map's runtime behavior.
 - No Android/iOS map execution or phone push delivery is claimed. Tile loading, attribution interaction, themes, marker selection and location behavior still require testing in the new native build.
-
-## Render and APK preparation — 2026-12-02
-
-- The user reported Expo Go's generic blue error screen. The local API and Metro responded over loopback and the current LAN address. The Android SDK 58 manifest and its 6,924,193-byte JavaScript bundle returned HTTP 200. This does not establish phone-to-PC connectivity or reproduce the phone's error; its exact cause remains unconfirmed. No firewall rules were changed.
-- Expo account access was verified and `@sanujaison/offbeat` was created and linked in `mobile/app.json`, with the selected app icon. No native build or APK has been produced yet.
-- Preview builds now require a public HTTPS API and the linked Expo project. Without an Android Maps key, a preview uses an explicit external-Maps fallback and never mounts the native map view. Production still requires an embedded Maps key. The current preview preflight fails only for the missing public HTTPS API.
-- Mobile unit checks passed **32/32**, including five release-configuration checks. Backend unit checks passed **30/30**, including bounded proxy trust, proxied rate limits, unthrottled database-aware health probes and production CORS checks.
-- `render.yaml` and the deployment guide prepare one free preview service with manual deploys, Node 22 and no committed secrets. Render sign-in and deployment remain required; no paid service or deployment was created.
-- Publication review excluded environment files, local agent state, credentials and generated test artifacts. The one-off fixture cleanup script was archived under ignored artifacts; configured secret values were not found in the reviewed source candidates.
