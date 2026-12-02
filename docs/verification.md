@@ -4,6 +4,8 @@ Recorded on 1–2 December 2026. Results are recorded by development phase; brow
 
 This is a chronological record. Earlier references to the original logo, remote push as future work, and the `192.168.5.91` LAN address describe those earlier checkpoints. The latest continuation section supersedes them. The foundation results also predate the Black, White and System appearance update.
 
+**Current checkpoint:** the published APK is the completed **0.1.1 map fix**. Version **0.2.0** source, 63 mobile tests, 11 corrected Home/Explore browser flows, fresh Android/iOS/web exports, backend checks/review and starter-data insertion are complete. Deployment of the new API code to Render and the 0.2.0 APK build are pending. See the final sections below. Historical QR addresses and local-server availability are not current instructions.
+
 ## Backend unit checks
 
 `cd server` followed by `npm test`: **5 passed**.
@@ -216,4 +218,72 @@ The user reported that selecting Map did nothing with an empty community feed. E
 
 - Mobile checks: **40/40 passed**. Three component interaction regressions exercise the actual Explore and native map components with mocked platform bridges: empty Map/List switching, explicit nearby recentering, and filtering the last place out then restoring it. All three fail against the previous implementation. These checks verify React behavior, not Android bridge execution or tile loading on a phone.
 - Preview configuration preflight passed. Android export completed into `artifacts/map-empty-export/`; its Hermes bundle and source map are present. Output is recorded in `artifacts/map-empty-export.log`; the host retained its process handle, so no final export exit code is claimed.
-- Version 0.1.1 enables preview version-code increments for the update APK. A replacement cloud build and device retest remain pending at this checkpoint.
+- Version 0.1.1 enables preview version-code increments for the update APK. The replacement [EAS build `1cb78be7-a3b8-487b-b879-68cadd1ae290`](https://expo.dev/accounts/sanujaison/projects/offbeat/builds/1cb78be7-a3b8-487b-b879-68cadd1ae290) subsequently **finished successfully** at `2026-12-02T05:08:09.846Z`, from commit `3f062a5ccf95a66db0dc606300d89f5d60157294`. EAS records version 0.1.1 and Android version code 2. The build response is retained in `artifacts/eas-map-fix-build.json`.
+- The corrected APK was published with the exact filename [**offbeat.apk**](https://github.com/SanuJaison/Offbeat/releases/download/v0.1.1-preview/offbeat.apk). Inspection recorded 147,742,350 bytes and SHA-256 `8634d8ca563bfc6a0bba6a611e0313d9c90e5694c96a4927d60cfacca53d3f1d`; ZIP integrity, MapLibre inclusion and the hosted API passed. `artifacts/map-fix-apk-verification.json` records the static result and `deviceTested: false`; its version-code field is null, so version code 2 is attributed to EAS metadata. The replacement build is complete; device retesting remains pending.
+
+## 2 December social discovery and appearance — 0.2.0 source
+
+The source uses Discover for the vertical home feed of full post cards and Explore for the searchable square photo grid. Selecting an Explore tile opens the chosen story first in a related-post reader. Repost/unrepost and refreshed feed mixes retain a stable seed across cursor pages. Profiles show posts/reposts, follower/following counts, reputation, rank and earned badges. A top-right menu contains settings, account controls, About and sign-out; it replaces the intermediate inline settings accordion. Black, White and System appearance now support accent presets and a custom color picker/hex input. The first mobile/export checkpoint below predates the final Discover/Explore hierarchy correction; final full-suite and browser verification is recorded at the end.
+
+Explore's native map only displays avatars for authors with visible posts at that spot. Avatar selection opens the associated story or the place's author chooser. Explicit city search is independent of existing posts and GPS; selecting an empty city still positions the map. User-requested viewport searches apply the same geographic bounds and place filters to pins and posts. Global result framing clamps to zoom 0 while retaining valid markers, so a broad India/international result set no longer hides the map. Projection limits and load failures retain their honest fallback. Photo credits are rendered when present, and About links the source/license record.
+
+### Mobile and export checks
+
+- `npm test` in `mobile/`: **59 passed, 0 failed**, as recorded in `artifacts/social-mobile-tests.log`. The complete run includes theme/accent persistence and provider interactions, API/session/cache checks, map geometry and actual component interaction regressions. No final backend-suite result is inferred from this mobile run.
+- Component checks cover empty Map/List switching, explicit nearby recentering without automatic GPS, last-marker filtering, only post-backed avatar pins, viewport filters shared by map/feed, varied refresh with stable cursor seeds, grid-to-reader navigation, selected-first related stories, empty city selection, global-map visibility, and profile-menu close/back/navigation behavior. Native bridges are mocked; these are not Android tile-loading or hardware-back execution results.
+- A browser regression exposed local API configuration being forced to port 4000. The URL resolver now preserves an explicitly configured local port/path while adapting only the local hostname; public endpoints and native URLs stay unchanged. The explicit port 4100 case is covered by the transport test file.
+- All **97** app/source modules parsed, and mobile `git diff --check` found no whitespace errors.
+- The Android, iOS and web production export completed in `artifacts/social-export/`, with stdout in `artifacts/social-export.log`. Both native source maps exactly match seven critical current files: Discover, Explore, own profile, related reader, native map, map geometry and API URL resolution. Both Hermes bundles contain `https://offbeat-api-gqgt.onrender.com/api` and exclude the local fixture API address. This export preceded the metadata-only bump to 0.2.0; it verifies the social UI source, not a new signed APK or an updated production server.
+
+### Isolated browser review
+
+A new headless Chrome context ran at an asserted **390 × 844** viewport (`innerWidth: 390`, `innerHeight: 844`, document width 390). Every observed API request used `http://127.0.0.1:4100`; no request used the production Render API. The local server was explicitly bound to `offbeat_test`, with a temporary preview on port 8091. No existing browser profile or real user account was used.
+
+Ten flows passed with **0 page errors**: grid, related reader, actual repost mutation/count, profile, profile-menu close/About/navigation-back, profile Reposts, city picker, populated Kochi search, empty Tokyo search, and persisted Black/custom `#FF3366` appearance. The repeated run waits for sheet dismissal before checking navigation results. `artifacts/social-browser-verification.json` and `artifacts/social-browser-check.mjs` retain the result and executable check. Visual review covered the square grid, reader, profile, settings sheet, city chooser, populated/empty city screens and custom accent. Web uses the external-map fallback, so these screenshots do not demonstrate native MapLibre execution.
+
+Key review images are `artifacts/social-discover-light.png`, `social-related-reader.png`, `social-profile.png`, `social-profile-menu.png`, `social-profile-reposts.png`, `social-city-picker.png`, `social-explore-city.png`, `social-city-empty.png`, `social-custom-accent.png` and `social-discover-dark-pink.png`. Fixture images/usernames in these screenshots belong only to the isolated review data, not the final starter batch.
+
+After review, exact fixture-ID cleanup removed **3 users, 3 spots, 9 posts, 3 local media records, 3 follows, 3 sessions, 3 repost interactions and 39 feed snapshots**; no notification records existed. The unrelated-user count in `offbeat_test` remained zero. These local fixture images had never been uploaded to Cloudinary, so no provider deletion was issued. The receipt is `artifacts/social-ui-cleanup-result.json`. The verified owned API and Metro processes were stopped; all other project processes/data were left alone. Review artifacts were retained.
+
+### Starter community insertion
+
+The reviewed batch `offbeat-community-2026-12-v1` completed at **`2026-12-02T05:46:10.823Z`** in **`offbeat_fresh`**. `artifacts/starter/seed-result.json` records exact insertion/preservation counts:
+
+| Record | Inserted |
+| --- | ---: |
+| Fictional profiles | 150 |
+| Real canonical places | 77 |
+| Posts | 601 |
+| Owned post-photo media records | 601 |
+| Follows | 3,261 |
+| Interactions | 27,579 |
+| Comments and replies | 2,403 |
+| Reputation events | 6,436 |
+
+Profiles are distributed as 108 India / 42 other countries; places as 58 India / 19 international. The preparation/upload checkpoint also supplied 150 synthetic avatars. The existing **one user was preserved**. The batch created **0 confirmed visits and 0 external messages**. These profiles, captions and social interactions are fictional preview content; they do not establish real visits, endorsements or image authorship. Reputation events use the app's contribution rules and do not treat likes or follower counts as reputation.
+
+Portraits use the licensed synthetic SFHQ-T2I set. Real-place images retain their Wikimedia creator, source and license fields; fictional profile names are not substituted for photographer credits. Provenance and licenses are documented in [starter-content-sources.md](starter-content-sources.md), with prepared manifests retained under `artifacts/starter/`. Typed city results use the separate [GeoNames snapshot](geographic-data-sources.md).
+
+The seed script permits only `offbeat_fresh`, validates prepared plan IDs/names, checks conflicts, uploads owned media using retained checkpoints and applies records plus its `starterbatches` ledger atomically. A completed ledger causes a repeat invocation to return `alreadyApplied`; it does not insert duplicates or reset existing content. `seedBatch` accounts cannot authenticate and no password is retained. Preserve the plan, media checkpoints, ledger and successful result for audit/retry; the [README operation guide](../README.md#starter-community) distinguishes plan-only, read-only preflight and guarded apply.
+
+### Backend verification and pending release steps
+
+The final backend `npm test` run reported **48 passed, 0 failed** in `artifacts/social-backend-tests.log`; its wrapper retained a process handle, so no captured wrapper exit code is claimed. **26 discovery integration checks** and **10 following-feed candidate-boundary checks** passed with exit code 0 and cleaned their isolated fixtures. The following-feed correction uses `createdAt`/`_id` ordering for candidate selection and unions recent reposts of older posts into the bounded 500-candidate pool. Final backend source review is clear. The completed starter-seed invocation separately exited 0 and verified the counts above.
+
+The new geographic/map/repost API code is **not deployed to Render yet**, and the **0.2.0 APK is not built or published yet**. The already applied database content does not change that status. Publish the reviewed code, manually deploy the existing Render service, verify the new API behavior, then build and inspect the 0.2.0 preview and publish it as `offbeat.apk`. Until then, the published download remains the 0.1.1 map fix.
+
+No physical Android/iOS testing was performed for this continuation. Native map tiles, avatar rendering/taps, GPS permissions, theme changes, sheet/back behavior and other device-specific checks remain in the [native validation matrix](release-readiness.md#native-test-matrix--not-yet-executed).
+
+### Discover home feed / Explore search correction
+
+The user clarified the intended hierarchy: Discover behaves as the home feed with full-width post cards; Explore behaves as search with a small square photo grid. Discover now renders the existing noncompact `PostCard`, including author, large photograph, location, caption preview and inline actions. Tapping through retains full details/gallery. The large introductory title was removed; a compact brand/actions header and For you / Following / Trending tabs precede the feed. Card mutations update the parent feed, comments open the selected post, and refresh/cursor pagination behavior is retained. Explore retains its grid, with a streamlined search/filter header and a clearly labeled Grid view / Map view toggle.
+
+`node --test src/components/spots/SpotMap.interaction.test.cjs` passed **12/12**, exit code 0, after these changes; output is retained in `artifacts/home-feed-interaction-tests.log`. The updated checks assert that Discover renders cards rather than tiles, propagates a card's reaction state, opens comments for that post, changes sources, keeps the same seed for pagination and generates a fresh seed on refresh. A separate Explore check retains square-tile selection → related-reader navigation. Existing empty/global map, explicit city search and profile-menu checks also passed against the revised screens. The harness reflects Explore's real TextInput bridge and Grid view label.
+
+The subsequent full mobile `npm test` run passed **63/63**, including three actual PostCard regressions that preserve contextual repost attribution across reaction responses. The final isolated browser run passed **11 flows with 0 page errors** at asserted 390 × 844 dimensions, with every observed API request still scoped to local port 4100. It exercised the full-post Home feed and an actual Like mutation, Explore's three-column photo grid, related-reader selection, repost, profile/menu/back navigation, profile Reposts, city picker, populated and empty city results, and persisted custom appearance. The grid assertions measured actual tile widths/heights and confirmed that the first three square tiles share a row.
+
+`artifacts/social-browser-verification.json` now contains that final 11-flow result. Current `artifacts/social-discover-light.png` shows the full-post Home layout, and `artifacts/social-explore-grid.png` shows the search grid; both were visually reviewed after the correction. Updated browser screenshots supersede the previous layout images.
+
+The final Android/iOS/web export completed successfully with output in `artifacts/social-home-export.log`. Verification compared nine critical current files against both native source maps: Discover, Explore, tab layout, PostCard, profile, related reader, native map, map geometry and API URL resolution. Both native Hermes bundles contain the hosted Render `/api` URL and exclude LAN/fixture API URLs. `artifacts/social-home-export-verification.json` records this result. This supersedes the earlier export checkpoint for the corrected hierarchy; it remains bundle evidence, not a signed APK or native phone runtime test.
+
+Final isolated browser cleanup removed exactly **3 users, 3 spots, 9 posts, 3 local media records, 3 follows, 1 session, 2 interactions, 1 notification and 19 feed snapshots**. The unrelated-user count in `offbeat_test` remained zero. Only the verified fixture API and Metro processes were stopped. The user's API on port 4000 and Expo preview on port 8081 were separate and remain active; they were not part of fixture cleanup.

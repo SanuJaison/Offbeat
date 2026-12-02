@@ -37,7 +37,7 @@ export function Icon({ name, size = 20, color, ...props }) {
 export function Button({ title, onPress, variant = 'primary', icon, loading, disabled, style, ...props }) {
   const { c, s } = useUI();
   const foreground = variant === 'primary' ? c.onPrimary : variant === 'lime' ? c.onAccent : c.ink;
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }} onPress={onPress} disabled={disabled || loading} {...props} style={({ pressed }) => [s.button, variant === 'secondary' && s.secondary, variant === 'quiet' && s.quiet, variant === 'lime' && { backgroundColor: c.lime }, (disabled || loading) && { opacity: 0.6 }, pressed && { opacity: 0.8, transform: [{ scale: 0.985 }] }, style]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }} onPress={onPress} disabled={disabled || loading} {...props} style={({ pressed }) => [s.button, variant === 'secondary' && s.secondary, variant === 'quiet' && s.quiet, variant === 'lime' && { backgroundColor: c.lime }, (disabled || loading) && { opacity: 0.6 }, pressed && { opacity: 0.8, transform: [{ scale: 0.985 }] }, style]}>
     {loading ? <ActivityIndicator color={foreground} /> : <><Text variant="label" style={{ color: foreground, flexShrink: 1 }}>{title}</Text>{icon && <Icon name={icon} size={18} color={foreground} />}</>}
   </Pressable>;
 }
@@ -76,7 +76,7 @@ export function Notice({ message, onRetry }) {
 
 export function Chip({ label, icon, selected, onPress, disabled = false, style }) {
   const { c, s } = useUI();
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected: !!selected, disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.chip, selected && { backgroundColor: c.selected, borderColor: c.selected }, disabled && { opacity: 0.6 }, pressed && { opacity: 0.75 }, style]}>{icon && <Icon name={icon} size={15} color={selected ? c.onSelected : c.muted} />}<Text variant="caption" style={{ color: selected ? c.onSelected : c.text }}>{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!selected, disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.chip, selected && { backgroundColor: c.selected, borderColor: c.selected }, disabled && { opacity: 0.6 }, pressed && { opacity: 0.75 }, style]}>{icon && <Icon name={icon} size={15} color={selected ? c.onSelected : c.muted} />}<Text variant="caption" style={{ color: selected ? c.onSelected : c.text }}>{label}</Text></Pressable>;
 }
 
 export function Avatar({ user, size = 56 }) {

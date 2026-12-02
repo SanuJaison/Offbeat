@@ -1,4 +1,21 @@
 import { distanceMeters } from '../utils/geo.js';
+import { createHash } from 'node:crypto';
+
+// Refresh changes close contenders without overwhelming affinity or usefulness.
+// A snapshot stores the resulting order, so pagination never reshuffles.
+export function refreshVariation(postId, seed) {
+  return seed ? createHash('sha256').update(`${seed}:${postId}`).digest().readUInt32BE(0) / 0xffffffff * 4 : 0;
+}
+
+export function relatedScore(post, anchor) {
+  if (!anchor) return 0;
+  const placeId = (value) => String(value?.id || value?._id || value || '');
+  if (placeId(post.spot) === placeId(anchor.spot)) return 30;
+  const category = post.spot?.category === anchor.spot?.category ? 8 : 0;
+  const shared = (post.moods || []).filter((mood) => anchor.moods?.includes(mood)).length;
+  const tags = (post.tags || []).filter((tag) => anchor.tags?.includes(tag)).length;
+  return category + Math.min(4, shared + tags);
+}
 
 export const interestsToCategories = { coffee: 'food-drinks', food: 'food-drinks', nature: 'nature', beaches: 'relaxation', art: 'activities', books: 'work-study', adventure: 'adventure', work: 'work-study', music: 'hangouts', markets: 'shopping', heritage: 'activities' };
 

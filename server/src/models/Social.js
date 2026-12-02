@@ -4,7 +4,7 @@ const id = (ref) => ({ type: mongoose.Schema.Types.ObjectId, ref, required: true
 const interactionSchema = new mongoose.Schema({
   user: id('User'), targetType: { type: String, enum: ['post', 'comment'], required: true },
   targetId: { type: mongoose.Schema.Types.ObjectId, required: true },
-  type: { type: String, enum: ['like', 'helpful', 'save', 'hide'], required: true },
+  type: { type: String, enum: ['like', 'helpful', 'save', 'hide', 'repost'], required: true },
 }, { timestamps: true });
 interactionSchema.index({ user: 1, targetType: 1, targetId: 1, type: 1 }, { unique: true });
 interactionSchema.index({ targetId: 1, type: 1 });

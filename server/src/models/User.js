@@ -23,6 +23,7 @@ const userSchema = new mongoose.Schema({
   authRevision: { type: Number, default: 0 },
   notificationRevision: { type: Number, default: 0 },
   accountStatus: { type: String, enum: ['active', 'deleting'], default: 'active', select: false },
+  seedBatch: { type: String, maxlength: 80, select: false },
   mutationLeases: { type: [{ _id: false, id: String, expiresAt: Date }], default: [], select: false },
   notificationPreferences: { type: Object, default: () => ({ ...preferenceDefaults }), select: false },
   counts: {

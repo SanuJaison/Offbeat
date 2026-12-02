@@ -1,44 +1,21 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, useColorScheme } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { createThemePreferenceStore, normalizeThemeMode, resolveThemeScheme } from './theme-preference';
+import { createThemePreferenceStore, normalizeThemeMode, normalizeThemePreference, resolveThemeScheme } from './theme-preference';
+import { applyAccent, DEFAULT_ACCENT, normalizeHexColor } from './accent-colors';
 
-const shared = {
-  lime: '#D2F87A', onAccent: '#183B2C', white: '#FFFFFF',
-  brandSurface: '#183B2C', onBrand: '#FFFFFF', brandMuted: '#C5D3C8',
-  brandBorder: '#446750', brandOverlay: '#FFFFFF12',
-  photoScrim: '#183B2CBF', photoText: '#FFFFFF',
-};
-
-export const palettes = {
-  light: {
-    ...shared,
-    background: '#FFFFFF', surface: '#F7F8F6', ink: '#141814', text: '#242B25',
-    muted: '#626B63', subtle: '#F0F2EE', line: '#E1E6DE',
-    green: '#38704E', softGreen: '#EAF1E4', orange: '#AD5938', softOrange: '#F8ECE3',
-    error: '#A33434', errorBg: '#FCEEEE', canvas: '#F0F3EE',
-    primary: '#183B2C', onPrimary: '#FFFFFF', selected: '#183B2C', onSelected: '#FFFFFF',
-    screenShadow: '0 0 70px rgba(24,59,44,0.06)',
-  },
-  dark: {
-    ...shared,
-    background: '#000000', surface: '#141614', ink: '#F4F7F1', text: '#E1E7DE',
-    muted: '#ABB5A9', subtle: '#1D211C', line: '#30382D',
-    green: '#9AC795', softGreen: '#1A2A1C', orange: '#E3AD8B', softOrange: '#302016',
-    error: '#FFB3AE', errorBg: '#3B171A', canvas: '#0A0C0A',
-    primary: '#D2F87A', onPrimary: '#183B2C', selected: '#D2F87A', onSelected: '#183B2C',
-    screenShadow: '0 0 70px rgba(0,0,0,0.35)',
-  },
-};
+import { palettes } from './theme-palettes';
+export { palettes } from './theme-palettes';
 
 const STORAGE_KEY = 'offbeat.appearance.v1';
+// Keep the existing key so installed v1 mode-only preferences remain readable.
 const preferenceStore = createThemePreferenceStore({
   read: () => Platform.OS === 'web'
     ? (typeof window === 'undefined' ? null : window.localStorage.getItem(STORAGE_KEY))
     : SecureStore.getItemAsync(STORAGE_KEY),
-  write: (mode) => Platform.OS === 'web'
-    ? window.localStorage.setItem(STORAGE_KEY, mode)
-    : SecureStore.setItemAsync(STORAGE_KEY, mode),
+  write: (preference) => Platform.OS === 'web'
+    ? window.localStorage.setItem(STORAGE_KEY, preference)
+    : SecureStore.setItemAsync(STORAGE_KEY, preference),
 });
 const ThemeContext = createContext(null);
 
@@ -46,7 +23,9 @@ export function ThemeProvider({ children }) {
   // React Native Web's hook subscribes to prefers-color-scheme matchMedia.
   // Manual modes change our palette only, leaving the system signal unmodified.
   const systemScheme = useColorScheme();
-  const [mode, updateMode] = useState('system');
+  const [preference, updatePreference] = useState(() => normalizeThemePreference(null));
+  const selectionRef = useRef(preference);
+  const touched = useRef(new Set());
   const [ready, setReady] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const revision = useRef(0);
@@ -55,9 +34,14 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     let active = true;
     mounted.current = true;
-    const startedRevision = revision.current;
     preferenceStore.read().then((saved) => {
-      if (active && revision.current === startedRevision) updateMode(saved);
+      if (!active) return;
+      // A late restore can fill untouched fields, but cannot replace a choice
+      // made while storage was loading. Queued updates merge the same fields.
+      const changes = Object.fromEntries([...touched.current].map((key) => [key, selectionRef.current[key]]));
+      const restored = normalizeThemePreference({ ...saved, ...changes });
+      selectionRef.current = restored;
+      updatePreference(restored);
     }).catch(() => {
       // Storage can be unavailable in private browsing or on a restricted device.
       // Keep System mode usable; selections can still work for this visit.
@@ -65,13 +49,19 @@ export function ThemeProvider({ children }) {
     return () => { active = false; mounted.current = false; };
   }, []);
 
-  const setMode = useCallback(async (nextMode) => {
-    const selection = normalizeThemeMode(nextMode);
+  const select = useCallback(async (patch) => {
+    Object.keys(patch).forEach((key) => touched.current.add(key));
+    const selection = normalizeThemePreference({ ...selectionRef.current, ...patch });
     const currentRevision = ++revision.current;
-    updateMode(selection);
+    selectionRef.current = selection;
+    updatePreference(selection);
     setSaveError(null);
     try {
-      await preferenceStore.write(selection);
+      const saved = await preferenceStore.update(patch);
+      if (mounted.current && currentRevision === revision.current) {
+        selectionRef.current = saved;
+        updatePreference(saved);
+      }
       return true;
     } catch {
       if (mounted.current && currentRevision === revision.current) {
@@ -81,9 +71,18 @@ export function ThemeProvider({ children }) {
     }
   }, []);
 
+  const setMode = useCallback((nextMode) => select({ mode: normalizeThemeMode(nextMode) }), [select]);
+  const setAccent = useCallback((color) => {
+    const accent = normalizeHexColor(color);
+    return accent ? select({ accent }) : Promise.resolve(false);
+  }, [select]);
+  const resetAccent = useCallback(() => select({ accent: DEFAULT_ACCENT }), [select]);
+  const retrySave = useCallback(() => select(selectionRef.current), [select]);
+  const { mode, accent } = preference;
   const scheme = resolveThemeScheme(mode, systemScheme);
-  const value = useMemo(() => ({ mode, setMode, colors: palettes[scheme], scheme, isDark: scheme === 'dark', ready, saveError }),
-    [mode, setMode, scheme, ready, saveError]);
+  const colors = useMemo(() => applyAccent(palettes[scheme], accent), [scheme, accent]);
+  const value = useMemo(() => ({ mode, setMode, accent, setAccent, resetAccent, retrySave, colors, scheme, isDark: scheme === 'dark', ready, saveError }),
+    [mode, setMode, accent, setAccent, resetAccent, retrySave, colors, scheme, ready, saveError]);
   return createElement(ThemeContext.Provider, { value }, children);
 }
 

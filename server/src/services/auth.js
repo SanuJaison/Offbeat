@@ -12,6 +12,8 @@ import { revokeSessionPush } from './push-devices.js';
 
 const issuer = 'offbeat-api';
 const audience = 'offbeat-mobile';
+// Fictional starter profiles can participate in seeded stories but cannot sign in.
+const authenticatable = { ...activeAccount, seedBatch: { $in: [null, ''] } };
 const dummyHash = '$2b$12$Eu.olmOClaW/nuI4an6ba.G4jW2BcRPDbeynBMj0zZoSNm5/G9Xxm';
 const sessionError = () => new ApiError(401, 'Your session has expired. Sign in again.', 'session_expired');
 
@@ -30,7 +32,7 @@ async function newSession(user) {
   const refreshToken = randomBytes(48).toString('base64url');
   let session;
   await mongoose.connection.transaction(async (transaction) => {
-    const active = await User.updateOne({ _id: user._id, ...activeAccount }, { $inc: { authRevision: 1 } }, { session: transaction });
+    const active = await User.updateOne({ _id: user._id, ...authenticatable }, { $inc: { authRevision: 1 } }, { session: transaction });
     if (!active.matchedCount) throw sessionError();
     [session] = await Session.create([{ user: user._id, tokenHash: hashRefreshToken(refreshToken), expiresAt: new Date(Date.now() + env.refreshDays * 86400000) }], { session: transaction });
   });
@@ -54,7 +56,7 @@ export async function registerAccount(input) {
 }
 
 export async function loginAccount({ email, password }) {
-  const user = await User.findOne({ email, ...activeAccount }).select('+email +passwordHash');
+  const user = await User.findOne({ email, ...authenticatable }).select('+email +passwordHash');
   const matches = await bcrypt.compare(password, user?.passwordHash || dummyHash);
   if (!user || !matches) throw new ApiError(401, 'Email or password is incorrect.', 'invalid_credentials');
   return newSession(user);
@@ -66,7 +68,7 @@ export async function rotateSession(refreshToken) {
   await mongoose.connection.transaction(async (transaction) => {
     const previous = await Session.findOne({ tokenHash: hashRefreshToken(refreshToken), expiresAt: { $gt: new Date() } }).session(transaction);
     if (!previous) throw sessionError();
-    user = await User.findOneAndUpdate({ _id: previous.user, ...activeAccount }, { $inc: { authRevision: 1 } }, { session: transaction, returnDocument: 'after' }).select('+email');
+    user = await User.findOneAndUpdate({ _id: previous.user, ...authenticatable }, { $inc: { authRevision: 1 } }, { session: transaction, returnDocument: 'after' }).select('+email');
     if (!user) throw sessionError();
     // The consumed credential is accepted only by logout, never by refresh.
     session = await Session.findOneAndUpdate({ _id: previous._id, tokenHash: hashRefreshToken(refreshToken) },
@@ -96,7 +98,7 @@ export async function authenticateAccessToken(token) {
   if (payload.type !== 'access' || !/^[a-f0-9]{24}$/i.test(payload.sub || '') || !/^[a-f0-9]{24}$/i.test(payload.sid || '')) throw sessionError();
   const session = await Session.findOne({ _id: payload.sid, user: payload.sub, expiresAt: { $gt: new Date() } });
   if (!session) throw sessionError();
-  const user = await User.findOne({ _id: payload.sub, ...activeAccount }).select('+email');
+  const user = await User.findOne({ _id: payload.sub, ...authenticatable }).select('+email');
   if (!user) throw sessionError();
   return { user, payload, session };
 }

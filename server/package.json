@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test tests/unit.test.js tests/spots.test.js tests/posts.test.js tests/visits.test.js tests/feed-ranking.test.js tests/community.test.js tests/account.test.js tests/push.test.js tests/deployment.test.js",
+    "test": "node --test tests/unit.test.js tests/spots.test.js tests/posts.test.js tests/visits.test.js tests/feed-ranking.test.js tests/community.test.js tests/account.test.js tests/push.test.js tests/deployment.test.js tests/location-search.test.js tests/starter-plan.test.js",
     "smoke": "node scripts/smoke.mjs",
     "smoke:spots": "node scripts/smoke-spots.mjs",
     "smoke:posts": "node scripts/smoke-posts.mjs",

@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Avatar, Button, Chip, EmptyState, Header, Icon, IconButton, Notice, Screen, Text, layout } from '../../src/components/ui';
-import PostCard from '../../src/components/posts/PostCard';
+import PostTile from '../../src/components/posts/PostTile';
 import ReportSheet from '../../src/components/posts/ReportSheet';
 import { api } from '../../src/lib/api';
 import { usePosts } from '../../src/lib/usePosts';
@@ -90,7 +90,7 @@ export default function PublicProfile() {
     <View style={s.contribution}><View style={layout.row}><Icon name="award" size={21} color={c.green} /><View style={{ flex: 1, gap: 3 }}><Text variant="label">{profile.reputationScore} contribution points</Text><Text variant="caption">Useful contributions. Separate from popularity.</Text></View></View>{profile.badges?.length > 0 && <View style={layout.wrap}>{profile.badges.map((badge) => <View key={badge} style={s.badge}><Text variant="caption" style={{ color: c.green }}>{friendly(badge)}</Text></View>)}</View>}</View>
     {profile.interests?.length > 0 && <View style={{ gap: 12 }}><Text variant="eyebrow">DRAWN TO</Text><View style={layout.wrap}>{profile.interests.map((interest) => <View key={interest} style={s.interest}><Text variant="caption">{friendly(interest)}</Text></View>)}</View></View>}
     {!blocked && <View style={{ gap: 11 }}><Button title={ownProfile ? 'Your collections' : 'Explore public collections'} variant="secondary" icon="layers" onPress={() => router.push({ pathname: '/collections', params: { userId: profile.id, name: profile.displayName } })} />{!ownProfile && <Button title="Message this explorer" variant="secondary" icon="message-circle" onPress={() => router.push({ pathname: '/conversation/new', params: { participantId: profile.id, username: profile.username } })} />}</View>}
-    {!blocked && <View style={layout.row}>{['All posts', 'Experiences'].map((item) => <Chip key={item} label={item} selected={tab === item} onPress={() => setTab(item)} style={{ flex: 1 }} />)}</View>}
+    {!blocked && <View style={layout.row}>{['All posts', 'Experiences', 'Reposts'].map((item) => <Chip key={item} label={item} selected={tab === item} onPress={() => setTab(item)} style={{ flex: 1 }} />)}</View>}
   </View> : null;
   const footer = !ownProfile && !blocked ? <Button title="Block this explorer" variant="quiet" icon="slash" disabled={!!busy} onPress={() => { setActionError(''); setConfirmBlock(true); }} /> : null;
 
@@ -108,8 +108,8 @@ export default function PublicProfile() {
 // general feed while the public profile is still loading.
 function ProfileStories({ userId, tab, header, footer }) {
   const { colors: c } = useTheme();
-  const feed = usePosts({ authorId: userId, ...(tab === 'Experiences' ? { type: 'experience' } : {}) });
-  return <FlatList data={feed.posts} keyExtractor={(post) => post.id} contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 32 }} initialNumToRender={3} windowSize={7} ListHeaderComponent={<View style={{ gap: 20, paddingBottom: 20 }}>{header}<Notice message={feed.error} onRetry={feed.refresh} /></View>} renderItem={({ item }) => <PostCard post={item} onChange={feed.update} />} ItemSeparatorComponent={() => <View style={{ height: 18 }} />} refreshing={feed.loading && feed.posts.length > 0} onRefresh={feed.refresh} ListEmptyComponent={feed.loading ? <View style={{ padding: 36 }}><ActivityIndicator color={c.green} /></View> : !feed.error ? <EmptyState compact icon={tab === 'Experiences' ? 'sun' : 'camera'} title="Their next story is still ahead." description={tab === 'Experiences' ? 'Experiences this explorer shares will appear here.' : 'Posts from this explorer will find a home here.'} /> : null} ListFooterComponent={<View style={{ gap: 18, paddingTop: 22 }}>{!!feed.cursor && <Button title="More stories" variant="secondary" loading={feed.loadingMore} onPress={feed.more} />}{footer}</View>} />;
+  const feed = usePosts(tab === 'Reposts' ? { repostedBy: userId } : { authorId: userId, ...(tab === 'Experiences' ? { type: 'experience' } : {}) });
+  return <FlatList data={feed.posts} keyExtractor={(post) => post.id} contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 32 }} initialNumToRender={3} windowSize={7} ListHeaderComponent={<View style={{ gap: 20, paddingBottom: 20 }}>{header}<Notice message={feed.error} onRetry={feed.refresh} /></View>} numColumns={3} columnWrapperStyle={{ gap: 3 }} renderItem={({ item }) => <PostTile post={item} />} ItemSeparatorComponent={() => <View style={{ height: 3 }} />} refreshing={feed.loading && feed.posts.length > 0} onRefresh={feed.refresh} ListEmptyComponent={feed.loading ? <View style={{ padding: 36 }}><ActivityIndicator color={c.green} /></View> : !feed.error ? <EmptyState compact icon={tab === 'Experiences' ? 'sun' : 'camera'} title="Their next story is still ahead." description={tab === 'Experiences' ? 'Experiences this explorer shares will appear here.' : 'Posts from this explorer will find a home here.'} /> : null} ListFooterComponent={<View style={{ gap: 18, paddingTop: 22 }}>{!!feed.cursor && <Button title="More stories" variant="secondary" loading={feed.loadingMore} onPress={feed.more} />}{footer}</View>} />;
 }
 
 function Stat({ value = 0, label, onPress }) {

@@ -2,7 +2,7 @@
 
 Discover places. Share experiences. Find your somewhere.
 
-Offbeat is a React Native social discovery app built around real places and the people experiencing them. The fresh implementation now includes the core work from development phases 1–6, backed by MongoDB Atlas and Cloudinary. It uses actual community records, with empty states when no content exists.
+Offbeat is a React Native social discovery app built around real places and stories about them, backed by MongoDB Atlas and Cloudinary. Discover is the home feed of full post cards; Explore is the searchable photo grid with a map view. The 0.2.0 source adds related-story reading, post-backed map avatars, reposts, custom accents and a profile settings menu. The preview database includes an intentionally fictional starter community with licensed synthetic portraits and credited photographs of real places. These starter profiles and interactions are not real visitors or evidence of visits.
 
 The [product specification](docs/product-specification.md) and [build brief](docs/build-brief.md) describe the product and development approach. [Verification notes](docs/verification.md) record completed checks and remaining device validation.
 
@@ -10,15 +10,15 @@ The [product specification](docs/product-specification.md) and [build brief](doc
 
 | Area | Available behavior |
 | --- | --- |
-| Foundation | Registration, login, session restoration, editable profiles, avatars, interests, Black / White / System appearance |
-| Places | Canonical spots, photo uploads, owner editing, search and filters, optional nearby search, native maps, directions and place details |
-| Stories | Following / For You / Trending feeds, experiences and recommendations, optional experience ratings, linked discoveries, reactions, saved posts, comments and replies |
-| Community | Public profiles, follows, blocks, reports, public/private collections of places and posts |
+| Foundation | Registration, login, session restoration, editable profiles, avatars, interests, Black / White / System appearance, accent presets and custom colors |
+| Places | Canonical spots, photo uploads, owner editing, place filters, explicit city search, optional nearby search, native maps with actual post-author avatars, directions and place details |
+| Stories | Discover home feed with full post cards; Explore photo grid and selected-post-first related reader; Following / For You / Trending sources, fresh mixes on refresh, stable cursor pages, reposts, experiences, optional ratings, reactions, saved posts, comments and replies |
+| Community | Profiles with posts/reposts, follower/following counts, contribution reputation, titles and badges; follows, blocks, reports and public/private collections |
 | Visits | Private visit journal, optional foreground location confirmation, linked experiences, contribution reputation, ranks and badges |
 | Conversations | One-to-one text messages, shared post/place cards, unread markers, authenticated Socket.IO updates, notification preferences and opt-in phone alerts in configured native builds |
-| Account and offline | Password-confirmed account deletion and a bounded, read-only saved-content cache |
+| Account and offline | Top-right profile menu for settings and About, password-confirmed account deletion and a bounded, read-only saved-content cache |
 
-System appearance follows the device live. Theme choices persist independently of sign-in. The selected **option 05 from the second logo set** is installed: a custom double-f mark and wordmark with an orange dot. [Identity assets](mobile/assets/offbeat-logo.README.md) document the source and theme treatment. Bundled photographs are editorial brand imagery, with [sources](mobile/assets/README.md); they are not fictitious community posts.
+System appearance follows the device live. Theme and accent choices persist independently of sign-in; custom colors are adapted for readable controls in Black and White. The selected **option 05 from the second logo set** is installed: a custom double-f mark and wordmark with an orange dot. [Identity assets](mobile/assets/offbeat-logo.README.md) document the source and theme treatment. Bundled editorial photographs have separate [brand-image sources](mobile/assets/README.md). Starter community imagery has its own [source and license record](docs/starter-content-sources.md), linked from About; full posts and place photos display their supplied photo credits.
 
 ## Run locally
 
@@ -46,7 +46,7 @@ Press `w` in the Expo terminal for the browser preview, or use `npm run web`. A 
 
 `npm start` explicitly targets Expo Go. Use `npm run start:dev` for an installed development client. Remote phone alerts are unavailable in Expo Go; ordinary in-app notifications remain available.
 
-Set `EXPO_PUBLIC_API_URL` in `mobile/.env` to `http://<your-current-lan-ip>:4000/api` for a phone on the same network. A phone's `localhost` refers to the phone itself. Restart Metro with `npx expo start --clear` after environment changes, and allow the API port through the local firewall when needed. The local browser preview uses its own hostname on port 4000; an explicitly configured remote API remains unchanged.
+Set `EXPO_PUBLIC_API_URL` in `mobile/.env` to `http://<your-current-lan-ip>:4000/api` for a phone on the same network. A phone's `localhost` refers to the phone itself. Restart Metro with `npx expo start --clear` after environment changes, and allow the API port through the local firewall when needed. The local browser preview adapts a local API hostname to its own hostname while preserving the configured port and path; the default port is 4000. An explicitly configured remote API remains unchanged.
 
 The [saved QR image](artifacts/offbeat-expo-qr.png) reflects the address used when generated. Use Metro's current QR code after network or port changes.
 
@@ -76,9 +76,30 @@ The client uses JavaScript, Expo 58, Expo Router, React Native StyleSheet and In
 
 The preserved Atlas connection uses **`MONGODB_DB_NAME=offbeat_fresh`** for the rebuilt app. The original database is not dropped or migrated. Set distinct access and refresh secrets of at least 32 characters, configure Cloudinary, and specify trusted browser origins with `CORS_ORIGINS` before deployment. See [server/.env.example](server/.env.example).
 
-A **Spot** represents one physical place; a **Post** represents a person's story about it. Creating a place also creates its introductory post atomically. Feed ranking uses real interests, relationships and activity. Location confirmation is optional: sharing an experience never requires GPS. Check-ins use one explicit foreground fix; private visit history does not retain the raw verification coordinates. Ratings and useful community feedback remain separate from location evidence; likes and follower counts do not determine contribution reputation.
+A **Spot** represents one physical place; a **Post** represents a person's story about it. Creating a place also creates its introductory post atomically. Feed ranking uses stored interests, relationships and activity. Location confirmation is optional: sharing an experience never requires GPS. Check-ins use one explicit foreground fix; private visit history does not retain the raw verification coordinates. Ratings and useful community feedback remain separate from location evidence; likes and follower counts do not determine contribution reputation.
+
+Typed city search uses a bundled GeoNames snapshot, independently of community posts. It can center an empty area without asking for device location or a geocoding key. Results are city centers, not address-level geocoding; place and neighbourhood text search remains separate. See [geographic coverage and attribution](docs/geographic-data-sources.md). Map avatars require a visible post at that location; selecting one opens its associated story. Empty maps and widely separated global results retain a pannable basemap.
 
 REST endpoints live under `/api`. Successful JSON responses use `{ "success": true, "data": ... }`; errors include a message, code and optional field details. Messages are sent through explicit REST actions with idempotency keys. Socket.IO delivers authorized updates; reconnecting does not send messages automatically.
+
+## Starter community
+
+The completed batch `offbeat-community-2026-12-v1` contains **150 fictional profiles** (108 based in India, 42 elsewhere), **77 real places** (58 India, 19 international), **601 posts**, 3,261 follows, 27,579 interactions and 2,403 comments/replies. Contribution records follow the app's reputation policy; 6,436 reputation events were recorded. The batch uploaded 601 owned post-photo assets and 150 synthetic avatars. It preserved the existing user and created **no confirmed visits or external messages**. Starter accounts cannot sign in: they carry `seedBatch` and have no retained password.
+
+Source manifests and the successful run receipt are retained locally under ignored `artifacts/starter/`; keep them for provenance and any scoped retry. The [source document](docs/starter-content-sources.md) explains preparation, licenses and credits. The seeder requires those prepared manifests/assets and refuses any database other than `offbeat_fresh`. From the repository root, with the existing server environment configured:
+
+```powershell
+# Validate the prepared plan without connecting to the database.
+node server/scripts/seed-community.mjs --plan-only
+
+# Read-only database/ledger preflight; no remote writes.
+node server/scripts/seed-community.mjs
+
+# Apply only the reviewed prepared batch, if its ledger is absent.
+node server/scripts/seed-community.mjs --apply
+```
+
+The batch is already applied. Its database ledger makes repeat runs return `alreadyApplied` without duplicating records. Do not delete the ledger, change the batch ID to force a repeat, discard `seed-result.json`, or reset/drop databases. Conflicting or partial records require a scoped review; the script does not clear unrelated data. This is an operator task, not a server startup or Render deployment step.
 
 ## Sessions, offline content and deletion
 
@@ -106,7 +127,7 @@ npx expo install --check
 npx expo-doctor
 ```
 
-Mobile unit checks cover refresh concurrency, stale-session responses, credential errors, theme persistence, calendar dates and saved-cache isolation. Export checks Android, iOS and web bundles.
+Mobile checks cover transport/session races, saved-cache isolation, themes and custom accents, actual Discover/Explore/reader/profile-menu interactions, post-backed map markers, empty/global map geometry and stable refresh pagination. The final corrected Home/Explore implementation passed **63 mobile tests**, **11 browser flows at 390 × 844** with no page errors, and **Android/iOS/web exports**. Both native bundles were checked against current source and the hosted API URL. See the verification record for scope and pending native checks.
 
 From `server/`:
 
@@ -130,10 +151,13 @@ Live suites start temporary local APIs against the configured services. They exe
 
 The [Offbeat Expo project](https://expo.dev/accounts/sanujaison/projects/offbeat) is created and linked in `mobile/app.json`. The API is deployed at [offbeat-api-gqgt.onrender.com/api](https://offbeat-api-gqgt.onrender.com/api), and the EAS preview environment points to it. See the [Render deployment guide](docs/render-deployment.md) for configuration and Free service limitations.
 
-The EAS `preview` build with integrated OpenFreeMap maps completed successfully: [download the Android APK](https://expo.dev/artifacts/eas/XalHbualhMmARGV0VtgiokDBa8Wiz4TpaPXuPLI8N1A.apk) or open its [Expo build page](https://expo.dev/accounts/sanujaison/projects/offbeat/builds/faa23a64-7ff1-4349-a061-50a07341a2ad). No Google Maps key is required. Expo Go keeps an external Maps fallback because it does not contain MapLibre's native module. Phone runtime checks remain pending. See [release readiness](docs/release-readiness.md) for preflight commands, build profiles and remaining Apple signing/push setup.
+The current published download is the **0.1.1 map-fix preview**, named [offbeat.apk](https://github.com/SanuJaison/Offbeat/releases/download/v0.1.1-preview/offbeat.apk), from this successful [Expo build](https://expo.dev/accounts/sanujaison/projects/offbeat/builds/1cb78be7-a3b8-487b-b879-68cadd1ae290). It includes the empty-map fix. **The 0.2.0 API changes are not yet deployed to Render, and the 0.2.0 APK has not yet been built.** Applied starter data alone does not deploy the new routes or UI. Publish the reviewed code, manually deploy it on Render, verify the new endpoints, then build and publish the 0.2.0 preview as `offbeat.apk`.
+
+No Google Maps key is required. Expo Go keeps an external Maps fallback because it does not contain MapLibre's native module. Phone runtime checks remain pending. See [release readiness](docs/release-readiness.md) for the release sequence, build profiles and remaining Apple signing/push setup.
 
 ## Remaining release work
 
+- **0.2.0 rollout:** publish the reviewed source, manually deploy Render, verify deployed social/map/geographic routes, then build and publish the new APK. Backend review is clear, with 48 unit tests, 26 discovery integration checks and 10 following-feed boundary checks passed. Keep the current 0.1.1 link labeled accurately until rollout completes.
 - **Native runtime validation:** this Windows workspace has no Android SDK/emulator, connected device or iOS runtime. Browser interaction and successful native exports do not establish on-device behavior. Test permissions, maps, keyboard, safe areas, text scaling, SecureStore and live appearance changes on Android and iOS. iOS simulator testing requires macOS/Xcode.
 - **Native maps:** verify tile loading, themes, markers, attribution and location behavior in the new MapLibre build. OpenFreeMap's public service has no SLA; external directions remain available if maps cannot load.
 - **Remote push delivery validation:** per-device opt-in, session-bound registration, a durable delivery/receipt queue and authorized tap navigation are implemented. The Expo project is linked; provider sending remains disabled until FCM/APNs credentials and a native build containing the provider configuration are available. The current Android preview has no Firebase configuration. No real push delivery has been tested. Lock-screen text is generic; already handed-off provider notifications cannot be recalled.

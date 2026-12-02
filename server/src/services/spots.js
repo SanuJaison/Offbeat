@@ -1,3 +1,4 @@
+import { mediaCredit } from '../models/MediaCredit.js';
 import mongoose from 'mongoose';
 import { Spot, SpotNameLock, serializeSpot } from '../models/Spot.js';
 import { MediaAsset } from '../models/MediaAsset.js';
@@ -43,7 +44,7 @@ async function attachMedia(ids, userId, spotId, session) {
   await MediaAsset.updateMany({ attachedSpot: spotId, _id: { $nin: ids } }, { $set: { attachedSpot: null } }, { session });
   await MediaAsset.updateMany({ _id: { $in: ids } }, { $set: { attachedSpot: spotId } }, { session });
   const indexed = new Map(assets.map((asset) => [String(asset._id), asset]));
-  return ids.map((id) => { const asset = indexed.get(id); return { asset: asset._id, url: asset.url, width: asset.width, height: asset.height }; });
+  return ids.map((id) => { const asset = indexed.get(id); return { asset: asset._id, url: asset.url, width: asset.width, height: asset.height, ...mediaCredit(asset) }; });
 }
 
 export async function createSpot(input, userId) {

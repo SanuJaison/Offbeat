@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadNativeMap, mapCamera, mapSpots, supportsMapProjection } from './native-map.js';
+import { loadNativeMap, mapCamera, mapSpots, mapViewport, supportsMapProjection } from './native-map.js';
 
 const spot = (longitude, latitude) => ({ coordinates: { longitude, latitude } });
 
@@ -52,6 +52,15 @@ test('map framing stays finite at high latitudes and respects available viewport
   assert.equal(supportsMapProjection(points), true);
   assert.equal(supportsMapProjection([spot(0, 86)]), false);
   assert.equal(supportsMapProjection([spot(0, -90)]), false);
-  assert.equal(mapCamera([spot(-120, 0), spot(0, 0), spot(120, 0)], 320, 330), null);
-  assert.equal(mapCamera([spot(0, -84), spot(0, 84)], 320, 330), null);
+  assert.equal(mapCamera([spot(-120, 0), spot(0, 0), spot(120, 0)], 320, 330).zoom, 0);
+  assert.equal(mapCamera([spot(0, -84), spot(0, 84)], 320, 330).zoom, 0);
+});
+
+test('map-area searches accept explicit finite gestures and preserve dateline bounds', () => {
+  const nativeEvent = { userInteraction: true, bounds: [170, -10, 190, 10], center: [180, 0], zoom: 4 };
+  assert.deepEqual(mapViewport({ nativeEvent }).bounds, { west: 170, south: -10, east: -170, north: 10 });
+  assert.equal(mapViewport({ nativeEvent: { ...nativeEvent, userInteraction: false } }), null);
+  assert.equal(mapViewport({ nativeEvent: { ...nativeEvent, bounds: [NaN, 0, 10, 20] } }), null);
+  assert.equal(mapViewport({ nativeEvent: { ...nativeEvent, bounds: [0, 95, 10, 100] } }), null);
+  assert.deepEqual(mapViewport({ nativeEvent: { ...nativeEvent, bounds: [-190, -95, 190, 95] } }).bounds, { west: -180, south: -90, east: 180, north: 90 });
 });

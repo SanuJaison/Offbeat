@@ -14,6 +14,7 @@ import spotRoutes from './routes/spots.js';
 import postRoutes from './routes/posts.js';
 import visitRoutes from './routes/visits.js';
 import communityRoutes from './routes/community.js';
+import locationRoutes from './routes/locations.js';
 
 const router = Router();
 const limitMessage = { success: false, code: 'rate_limited', message: 'Too many attempts. Please try again later.' };
@@ -33,6 +34,7 @@ router.use(spotRoutes);
 router.use(postRoutes);
 router.use(visitRoutes);
 router.use(communityRoutes);
+router.use(locationRoutes);
 
 router.post('/auth/register', authLimit, validate(registerSchema), async (req, res) => send(res, await registerAccount(req.body), 201));
 router.post('/auth/login', authLimit, validate(loginSchema), async (req, res) => send(res, await loginAccount(req.body)));

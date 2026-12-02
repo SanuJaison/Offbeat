@@ -16,6 +16,12 @@ export function getSpots(filters = {}, options = {}) {
   return api(`/spots?${query}`, { auth: false, ...options });
 }
 export const getSpot = (id, options = {}) => api(`/spots/${encodeURIComponent(id)}`, { auth: false, ...options });
+export function getMapSpots(filters = {}, options = {}) {
+  const query = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== '') query.set(key, Array.isArray(value) ? value.join(',') : String(value)); });
+  return api(`/spots/map?${query}`, options);
+}
+export const getLocationSuggestions = (query, options = {}) => api(`/locations/search?q=${encodeURIComponent(query)}&limit=8`, options);
 
 export async function chooseSpotPhotos(limit = 6) {
   if (Platform.OS !== 'web') {

@@ -3,7 +3,8 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { requireAuth } from '../services/auth.js';
 import { ApiError, validate } from '../middleware/errors.js';
-import { objectId, spotSchema, spotUpdateSchema, parseSpotQuery } from '../validators/spots.js';
+import { objectId, spotSchema, spotUpdateSchema, parseSpotQuery, mapQuerySchema } from '../validators/spots.js';
+import { mapDiscovery } from '../services/map-discovery.js';
 import { createSpot, getSpot, updateSpot, deleteSpot, listSpots } from '../services/spots.js';
 import { MediaAsset, serializeMedia } from '../models/MediaAsset.js';
 import { MAX_IMAGE_BYTES, validateImage, uploadSpotPhoto, removeSpotPhoto } from '../services/media.js';
@@ -61,6 +62,11 @@ async function browse(req, res, nearby) {
   catch (error) { if (error.queryValidation) throw new ApiError(400, error.message, 'invalid_query'); throw error; }
   send(res, await listSpots(query));
 }
+router.get('/spots/map', (req, res, next) => req.get('authorization') ? requireAuth(req, res, next) : next(), async (req, res) => {
+  const query = mapQuerySchema.safeParse(req.query);
+  if (!query.success) throw new ApiError(400, query.error.issues[0].message, 'invalid_query');
+  send(res, await mapDiscovery(query.data, req.user?._id));
+});
 router.get('/spots/nearby', (req, res) => browse(req, res, true));
 router.get('/spots', (req, res) => browse(req, res, false));
 router.post('/spots', requireAuth, validate(spotSchema), async (req, res) => send(res, { spot: await createSpot(req.body, req.user._id) }, 201));

@@ -1,0 +1,33 @@
+{
+  "source": "GeoNames",
+  "sourceUrl": "https://www.geonames.org/",
+  "license": "Creative Commons Attribution 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "formatDocumentation": "https://download.geonames.org/export/dump/readme.txt",
+  "retrievedAt": "2026-12-02T05:23:19.720067+00:00",
+  "sources": [
+    {
+      "url": "https://download.geonames.org/export/dump/cities15000.zip",
+      "bytes": 3369585,
+      "sha256": "5603948370fac70d775f116301f5eae1d83c1e67ad4b43e98db77b7e2a55d2bb",
+      "lastModified": "Wed, 02 Dec 2026 02:48:35 GMT"
+    },
+    {
+      "url": "https://download.geonames.org/export/dump/countryInfo.txt",
+      "bytes": 32112,
+      "sha256": "79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04",
+      "lastModified": "Wed, 02 Dec 2026 02:53:44 GMT"
+    },
+    {
+      "url": "https://download.geonames.org/export/dump/admin1CodesASCII.txt",
+      "bytes": 151571,
+      "sha256": "2e4867f5397acb056ea26377601b57af37cb4c81399770225018e9e439e91ad3",
+      "lastModified": "Wed, 02 Dec 2026 02:48:35 GMT"
+    }
+  ],
+  "records": 34256,
+  "jsonBytes": 7964108,
+  "gzipBytes": 3134638,
+  "gzipSha256": "3e65b462c8cac858925fbaffd294ddf2f7f30e8eec5cd73e07938aeedfb2cbd4",
+  "transformations": "Selected city names, ASCII names, aliases, WGS84 centers, population, and country/region labels; sorted by GeoNames ID; encoded as compact JSON and gzip. No coordinates or names invented."
+}

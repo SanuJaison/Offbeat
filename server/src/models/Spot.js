@@ -1,9 +1,11 @@
 import mongoose from 'mongoose';
 import { categories, moods, priceRanges, settings } from '../config/catalog.js';
+import { mediaCreditSchema, mediaCredit } from './MediaCredit.js';
 
 const photoSchema = new mongoose.Schema({
   asset: { type: mongoose.Schema.Types.ObjectId, ref: 'MediaAsset', required: true },
   url: { type: String, required: true }, width: Number, height: Number,
+  credit: { type: mediaCreditSchema, default: undefined },
 }, { _id: false });
 
 const spotSchema = new mongoose.Schema({
@@ -46,7 +48,7 @@ export function serializeSpot(spot) {
   return {
     id: String(spot._id), name: spot.name, description: spot.description, category: spot.category,
     address: spot.address, coordinates: { latitude: spot.location.coordinates[1], longitude: spot.location.coordinates[0] },
-    photos: spot.photos.map((photo) => ({ id: String(photo.asset), url: photo.url, width: photo.width, height: photo.height })),
+    photos: spot.photos.map((photo) => ({ id: String(photo.asset), url: photo.url, width: photo.width, height: photo.height, ...mediaCredit(photo) })),
     moods: spot.moods, priceRange: spot.priceRange, setting: spot.setting, amenities: spot.amenities,
     activities: spot.activities, bestTime: spot.bestTime, tips: spot.tips,
     createdBy: author?.username ? {

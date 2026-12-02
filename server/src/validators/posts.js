@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { objectId } from './spots.js';
-import { categories, moods } from '../config/catalog.js';
+import { categories, moods, priceRanges, settings } from '../config/catalog.js';
 
 const types = ['spot', 'experience', 'recommendation', 'visit'];
 const unique = (values) => [...new Set(values)];
@@ -25,13 +25,22 @@ export const feedSchema = pageSchema.extend({
   spotId: objectId.optional(), authorId: objectId.optional(), type: z.enum(types).optional(),
   saved: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
   q: z.string().trim().max(100).optional(), originalPostId: objectId.optional(),
+  seed: z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  relatedTo: objectId.optional(), repostedBy: objectId.optional(),
   category: z.enum(categories.map(({ id }) => id)).optional(),
   mood: z.enum(moods.map(({ id }) => id)).optional(),
+  moods: z.string().transform((value) => unique(value.split(',').map((part) => part.trim()).filter(Boolean))).pipe(z.array(z.enum(moods.map(({ id }) => id))).max(8)).optional(),
+  priceRange: z.enum(priceRanges.map(({ id }) => id)).optional(), setting: z.enum(settings.map(({ id }) => id)).optional(),
+  west: coordinate.pipe(z.number().min(-180).max(180)).optional(), east: coordinate.pipe(z.number().min(-180).max(180)).optional(),
+  south: coordinate.pipe(z.number().min(-90).max(90)).optional(), north: coordinate.pipe(z.number().min(-90).max(90)).optional(),
   lat: coordinate.pipe(z.number().min(-90).max(90)).optional(),
   lng: coordinate.pipe(z.number().min(-180).max(180)).optional(),
   radiusKm: coordinate.pipe(z.number().positive().max(200)).optional(),
 }).refine((query) => (query.lat === undefined) === (query.lng === undefined), 'Send latitude and longitude together.')
-  .refine((query) => query.radiusKm === undefined || query.lat !== undefined, 'Nearby discovery needs a location.');
+  .refine((query) => query.radiusKm === undefined || query.lat !== undefined, 'Nearby discovery needs a location.')
+  .refine((query) => !query.authorId || !query.repostedBy, 'Choose authored posts or reposts, not both.')
+  .refine((query) => { const count = ['west', 'east', 'south', 'north'].filter((key) => query[key] !== undefined).length; return count === 0 || count === 4; }, 'Send all four map bounds together.')
+  .refine((query) => query.south === undefined || (query.south < query.north && query.west !== query.east), 'Choose a non-empty map area.');
 export const searchUsersSchema = pageSchema.extend({ q: z.string().trim().max(80).default('') });
 export const reportSchema = z.object({ targetType: z.enum(['post', 'comment', 'user']), targetId: objectId,
   reason: z.enum(['spam', 'misleading', 'unsafe', 'harassment', 'other']), description: z.string().trim().max(1000).optional(),

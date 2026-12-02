@@ -24,6 +24,20 @@ const mercatorY = (latitude) => {
 };
 const wrapLongitude = (longitude) => ((longitude + 180) % 360 + 360) % 360 - 180;
 
+export function mapViewport(event) {
+  const value = event?.nativeEvent;
+  if (!value?.userInteraction || !Array.isArray(value.bounds) || value.bounds.length !== 4 || !value.bounds.every(Number.isFinite) || !Array.isArray(value.center) || value.center.length !== 2 || !value.center.every(Number.isFinite) || !Number.isFinite(value.zoom)) return null;
+  const [west, south, east, north] = value.bounds;
+  const boundedSouth = Math.max(-90, Math.min(90, south));
+  const boundedNorth = Math.max(-90, Math.min(90, north));
+  if (boundedSouth >= boundedNorth) return null;
+  const wholeWorld = east - west >= 359.99;
+  return {
+    bounds: { west: wholeWorld ? -180 : wrapLongitude(west), south: boundedSouth, east: wholeWorld ? 180 : wrapLongitude(east), north: boundedNorth },
+    viewState: { center: [wrapLongitude(value.center[0]), clampLatitude(value.center[1])], zoom: Math.max(0, Math.min(19, value.zoom)), bearing: 0, pitch: 0 },
+  };
+}
+
 // Fit the short longitude arc, including places on either side of the date line.
 // Mercator framing avoids native bounds APIs treating that arc as a whole world.
 export function mapCamera(spots, width = 320, height = 330, center) {
@@ -53,8 +67,8 @@ export function mapCamera(spots, width = 320, height = 330, center) {
   const innerHeight = Math.max(1, (Number.isFinite(height) ? height : 330) - 104);
   const xZoom = span > 0 ? Math.log2(innerWidth / (512 * span / 360)) : Infinity;
   const yZoom = south > north ? Math.log2(innerHeight / (512 * (south - north))) : Infinity;
-  const zoom = Math.min(13, xZoom, yZoom);
-  // Native minimum zoom is zero. Do not silently crop far-apart results.
-  if (zoom < 0) return null;
+  // Global results need a pannable map even when one phone viewport cannot fit
+  // every marker. Retain all markers and stop zooming out at the native limit.
+  const zoom = Math.max(0, Math.min(13, xZoom, yZoom));
   return { center: [wrapLongitude(start + span / 2), latitude], zoom, bearing: 0, pitch: 0 };
 }

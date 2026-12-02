@@ -59,7 +59,7 @@ function Navigation() {
     <Stack.Protected guard={status === 'authenticated'}>
       <Stack.Screen name="(tabs)" /><Stack.Screen name="edit-profile" /><Stack.Screen name="interests" />
       <Stack.Screen name="spot/[id]" /><Stack.Screen name="spot/edit" />
-      <Stack.Screen name="post/compose" /><Stack.Screen name="post/edit" /><Stack.Screen name="post/[id]" />
+      <Stack.Screen name="post/compose" /><Stack.Screen name="post/edit" /><Stack.Screen name="post/feed" /><Stack.Screen name="post/[id]" />
       <Stack.Screen name="user/[username]" /><Stack.Screen name="people" />
       <Stack.Screen name="visit" /><Stack.Screen name="visits" />
       <Stack.Screen name="reputation" />

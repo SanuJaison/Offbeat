@@ -23,7 +23,7 @@ router.post('/posts', requireAuth, mutationLimit, validate(createPostSchema), as
 router.get('/posts/:id', optionalAuth, async (req, res) => send(res, { post: await getPost(id(req.params.id), req.user?._id) }));
 router.patch('/posts/:id', requireAuth, mutationLimit, validate(updatePostSchema), async (req, res) => send(res, { post: await updatePost(id(req.params.id), req.body, req.user._id) }));
 router.delete('/posts/:id', requireAuth, mutationLimit, async (req, res) => { await deletePost(id(req.params.id), req.user._id); res.status(204).end(); });
-for (const type of ['like', 'helpful', 'save', 'hide']) {
+for (const type of ['like', 'helpful', 'save', 'hide', 'repost']) {
   for (const [method, enabled] of [['post', true], ['delete', false]]) {
     router[method](`/posts/:id/${type}`, requireAuth, mutationLimit, async (req, res) => {
       const post = await setReaction(id(req.params.id), req.user._id, type, enabled);

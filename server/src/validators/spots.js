@@ -55,3 +55,14 @@ export function parseSpotQuery(query, nearby = false) {
   }
   return result.data;
 }
+
+export const mapQuerySchema = spotQuerySchema.safeExtend({
+  west: queryNumber.pipe(longitude).optional(), east: queryNumber.pipe(longitude).optional(),
+  south: queryNumber.pipe(latitude).optional(), north: queryNumber.pipe(latitude).optional(),
+  cursor: z.never().optional(),
+  limit: queryNumber.pipe(z.number().int().min(1).max(50)).default(30),
+}).refine((query) => {
+  const count = ['west', 'east', 'south', 'north'].filter((key) => query[key] !== undefined).length;
+  return count === 0 || count === 4;
+}, 'Send all four map bounds together.')
+  .refine((query) => query.south === undefined || (query.south < query.north && query.west !== query.east), 'Choose a non-empty map area.');

@@ -128,3 +128,13 @@ test('a wrong reauthentication password does not trigger session refresh', async
   await assert.rejects(client.request('/users/me', { method: 'DELETE', body: { password: 'wrong' } }), { code: 'invalid_credentials' });
   assert.equal(refreshes, 0); assert.equal(client.getAccessToken(), 'valid');
 });
+import { resolveApiUrl } from './api-url.js';
+
+test('local web previews preserve the configured API port and path', () => {
+  const web = { platform: 'web', location: { hostname: '127.0.0.1', protocol: 'http:' } };
+  assert.equal(resolveApiUrl('http://127.0.0.1:4100/api', web), 'http://127.0.0.1:4100/api');
+  assert.equal(resolveApiUrl('http://192.168.1.17:4200/custom-api/', web), 'http://127.0.0.1:4200/custom-api');
+  assert.equal(resolveApiUrl(undefined, web), 'http://127.0.0.1:4000/api');
+  assert.equal(resolveApiUrl('https://offbeat-api-gqgt.onrender.com/api', web), 'https://offbeat-api-gqgt.onrender.com/api');
+  assert.equal(resolveApiUrl('http://192.168.1.17:4200/api', { platform: 'android' }), 'http://192.168.1.17:4200/api');
+});

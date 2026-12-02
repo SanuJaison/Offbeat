@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../src/components/ui';
 import { fonts, useTheme, useThemedStyles } from '../../src/theme';
 
-const icons = { discover: 'compass', explore: 'search', create: 'plus', messages: 'message-circle', profile: 'user' };
+const icons = { discover: 'home', explore: 'search', create: 'plus', messages: 'message-circle', profile: 'user' };
 export default function TabLayout() {
   const { colors: c } = useTheme();
   const s = useThemedStyles(createStyles);

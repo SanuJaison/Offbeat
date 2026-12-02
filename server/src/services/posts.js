@@ -1,5 +1,6 @@
+import { mediaCredit } from '../models/MediaCredit.js';
 import mongoose from 'mongoose';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Post, FeedSnapshot } from '../models/Post.js';
 import { Spot } from '../models/Spot.js';
 import { User } from '../models/User.js';
@@ -8,16 +9,17 @@ import { Interaction, Follow } from '../models/Social.js';
 import { Comment } from '../models/Comment.js';
 import { Visit } from '../models/Visit.js';
 import { ApiError } from '../middleware/errors.js';
-import { blockedUserIds, assertVisibleAuthor } from './social.js';
+import { blockedUserIds, assertVisibleAuthor, lockSocialPair } from './social.js';
 import { awardPublishedPost, syncPhotoAwards, awardHelpful, reversePostAwards } from './reputation.js';
 import { attachVisitToNewPost } from './visits.js';
 import { transaction } from './transaction.js';
 import { queueNotification, queueMentions } from './notifications.js';
-import { interestsToCategories, rankPost } from './feed-ranking.js';
+import { interestsToCategories, rankPost, refreshVariation, relatedScore } from './feed-ranking.js';
+import { mapPlaceFilter } from './discovery-filter.js';
 
 const publicFields = 'username displayName avatar rank reputationScore';
 const populate = [
-  { path: 'author', select: publicFields }, { path: 'spot' },
+  { path: 'author', select: publicFields, match: { accountStatus: { $ne: 'deleting' } } }, { path: 'spot' },
   { path: 'originalPost', match: { status: 'active' }, select: 'author', populate: { path: 'author', select: publicFields } },
 ];
 export function publicAuthor(user) {
@@ -32,15 +34,15 @@ function serializePost(post, reactions = [], blocked = [], viewer) {
     id: String(post._id), author: publicAuthor(post.author),
     spot: { id: String(spot._id), name: spot.name, address: spot.address, category: spot.category,
       coordinates: { latitude: spot.location.coordinates[1], longitude: spot.location.coordinates[0] },
-      photos: spot.photos.map((photo) => ({ id: String(photo.asset), url: photo.url, width: photo.width, height: photo.height })), priceRange: spot.priceRange, setting: spot.setting },
+      photos: spot.photos.map((photo) => ({ id: String(photo.asset), url: photo.url, width: photo.width, height: photo.height, ...mediaCredit(photo) })), priceRange: spot.priceRange, setting: spot.setting },
     type: post.type, caption: post.caption, rating: post.rating || null,
-    media: post.media.map((photo) => ({ id: String(photo.asset), url: photo.url, width: photo.width, height: photo.height })),
+    media: post.media.map((photo) => ({ id: String(photo.asset), url: photo.url, width: photo.width, height: photo.height, ...mediaCredit(photo) })),
     moods: post.moods, tags: post.tags, visitDate: post.visitDate, visitStatus: post.visitStatus,
     visitId: viewer && String(post.author?._id) === String(viewer) && post.visit ? String(post.visit) : null,
     originalPostId: post.originalPost?._id ? String(post.originalPost._id) : null,
     originalPost: originalAuthor && !blocked.includes(String(originalAuthor._id)) ? { id: String(post.originalPost._id), author: publicAuthor(originalAuthor) } : null,
-    counts: { likes: post.counts.likes, helpful: post.counts.helpful, comments: post.counts.comments, saves: post.counts.saves },
-    viewer: { liked: reactions.includes('like'), helpful: reactions.includes('helpful'), saved: reactions.includes('save') },
+    counts: { likes: post.counts.likes, helpful: post.counts.helpful, comments: post.counts.comments, saves: post.counts.saves, reposts: post.counts.reposts || 0 },
+    viewer: { liked: reactions.includes('like'), helpful: reactions.includes('helpful'), saved: reactions.includes('save'), reposted: reactions.includes('repost') },
     createdAt: post.createdAt, updatedAt: post.updatedAt,
   };
 }
@@ -80,7 +82,7 @@ async function attachPostMedia(ids, userId, postId, spot, type, session) {
   await MediaAsset.updateMany({ attachedPost: postId, _id: { $nin: ids } }, { $set: { attachedPost: null } }, { session });
   await MediaAsset.updateMany({ _id: { $in: ids } }, { $set: { attachedPost: postId } }, { session });
   const byId = new Map(assets.map((asset) => [String(asset._id), asset]));
-  return ids.map((id) => { const asset = byId.get(id); return { asset: asset._id, url: asset.url, width: asset.width, height: asset.height }; });
+  return ids.map((id) => { const asset = byId.get(id); return { asset: asset._id, url: asset.url, width: asset.width, height: asset.height, ...mediaCredit(asset) }; });
 }
 
 export async function createIntroductionForSpot(spot, userId, session) {
@@ -176,14 +178,16 @@ export async function setReaction(id, viewer, type, enabled) {
   await transaction(async (session) => {
     const post = await Post.findOneAndUpdate({ _id: id, status: 'active' }, { $inc: { revision: 1 } }, { returnDocument: 'after', session });
     if (!post) throw new ApiError(404, 'Post not found.', 'not_found');
+    if (type === 'repost' && String(post.author) !== String(viewer)) await lockSocialPair(viewer, post.author, session);
     await assertVisibleAuthor(post.author, viewer, session);
+    if (type === 'repost' && !await Spot.exists({ _id: post.spot, status: 'active' }).session(session)) throw new ApiError(404, 'This place is no longer available.', 'not_found');
     if (type === 'helpful' && String(post.author) === String(viewer)) throw new ApiError(400, 'Helpful votes are for other explorers’ contributions.', 'self_vote');
     const key = { user: viewer, targetType: 'post', targetId: post._id, type };
     const exists = await Interaction.exists(key).session(session);
     if ((enabled && exists) || (!enabled && !exists)) return;
     let interaction;
     if (enabled) [interaction] = await Interaction.create([key], { session }); else await Interaction.deleteOne(key, { session });
-    const counter = { like: 'likes', helpful: 'helpful', save: 'saves' }[type];
+    const counter = { like: 'likes', helpful: 'helpful', save: 'saves', repost: 'reposts' }[type];
     if (counter) await Post.updateOne({ _id: post._id }, { $inc: { [`counts.${counter}`]: enabled ? 1 : -1 } }, { session });
     if (type === 'save') await User.updateOne({ _id: viewer }, { $inc: { 'counts.saved': enabled ? 1 : -1 } }, { session });
     if (type === 'helpful') {
@@ -200,23 +204,35 @@ async function feedFilter(query, viewer) {
   if (query.saved && query.authorId && query.authorId !== String(viewer)) throw new ApiError(403, 'Saved posts are private.', 'forbidden');
   const blocked = await blockedUserIds(viewer);
   const filter = { status: 'active', author: { $nin: blocked } };
+  let repostTargets = [];
   if (query.authorId) filter.author.$eq = new mongoose.Types.ObjectId(query.authorId);
-  if (query.source === 'following') filter.author.$in = (await Follow.find({ follower: viewer }).select('following')).map((item) => item.following);
+  if (query.source === 'following') {
+    const followed = (await Follow.find({ follower: viewer, following: { $nin: blocked } }).select('following')).map((item) => item.following);
+    const reposts = await Interaction.find({ user: { $in: followed }, targetType: 'post', type: 'repost' }).sort({ createdAt: -1 }).limit(500).select('targetId');
+    repostTargets = reposts.map((item) => item.targetId);
+    filter.$and = [{ $or: [{ author: { $in: followed } }, { _id: { $in: repostTargets } }] }];
+  }
+  if (query.repostedBy) {
+    await assertVisibleAuthor(query.repostedBy, viewer);
+    if (!await User.exists({ _id: query.repostedBy, accountStatus: { $ne: 'deleting' } })) throw new ApiError(404, 'Explorer not found.', 'not_found');
+    const reposts = await Interaction.find({ user: query.repostedBy, targetType: 'post', type: 'repost' }).sort({ createdAt: -1 }).limit(500).select('targetId');
+    repostTargets = reposts.map((item) => item.targetId);
+    (filter.$and ||= []).push({ _id: { $in: repostTargets } });
+  }
   if (query.spotId) filter.spot = new mongoose.Types.ObjectId(query.spotId);
   if (query.originalPostId) {
     await getPost(query.originalPostId, viewer);
     filter.originalPost = new mongoose.Types.ObjectId(query.originalPostId);
   }
   if (query.type) filter.type = query.type;
-  if (query.category || query.lat !== undefined) {
-    const placeFilter = { status: 'active', ...(query.category ? { category: query.category } : {}) };
+  if (query.category || query.lat !== undefined || query.west !== undefined || query.moods?.length || query.priceRange || query.setting) {
+    const placeFilter = mapPlaceFilter({ ...query, q: undefined });
     if (query.spotId) placeFilter._id = new mongoose.Types.ObjectId(query.spotId);
-    if (query.lat !== undefined) placeFilter.location = { $geoWithin: { $centerSphere: [[query.lng, query.lat], (query.radiusKm || 25) / 6371.0088] } };
     filter.spot = { $in: await Spot.find(placeFilter).distinct('_id') };
   }
   if (query.mood) {
     const matchingPlaces = await Spot.find({ status: 'active', moods: query.mood }).select('_id');
-    filter.$and = [{ $or: [{ moods: query.mood }, { spot: { $in: matchingPlaces.map((place) => place._id) } }] }];
+    (filter.$and ||= []).push({ $or: [{ moods: query.mood }, { spot: { $in: matchingPlaces.map((place) => place._id) } }] });
   }
   if (query.q) {
     const expression = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -228,13 +244,14 @@ async function feedFilter(query, viewer) {
     filter._id = { $nin: records.filter((record) => record.type === 'hide').map((record) => record.targetId) };
     if (query.saved) filter._id.$in = records.filter((record) => record.type === 'save').map((record) => record.targetId);
   }
-  return filter;
+  return { filter, repostTargets };
 }
 
 export async function feed(query, user) {
   const viewer = user?._id;
-  const filter = await feedFilter(query, viewer);
-  const { cursor: ignoredCursor, limit: ignoredLimit, ...filterFields } = query;
+  const { filter, repostTargets } = await feedFilter(query, viewer);
+  const anchor = query.relatedTo ? await getPost(query.relatedTo, viewer) : null;
+  const { cursor: ignoredCursor, limit: ignoredLimit, seed: ignoredSeed, ...filterFields } = query;
   // Bind cursors to every filter without storing the search location or text.
   const key = createHash('sha256').update(JSON.stringify(filterFields)).digest('hex');
   let snapshot; let offset = 0;
@@ -243,10 +260,23 @@ export async function feed(query, user) {
       const cursor = JSON.parse(Buffer.from(query.cursor, 'base64url').toString());
       if (!/^[a-f0-9]{24}$/i.test(cursor.id) || !Number.isInteger(cursor.offset) || cursor.offset < 0 || cursor.offset > 500) throw new Error();
       snapshot = await FeedSnapshot.findOne({ _id: cursor.id, viewer: viewer || null, filterKey: key, expiresAt: { $gt: new Date() } });
-      if (!snapshot) throw new Error(); offset = cursor.offset;
+      if (!snapshot || (query.seed && query.seed !== snapshot.seed)) throw new Error(); offset = cursor.offset;
     } catch { throw new ApiError(400, 'This feed has expired. Refresh to find new stories.', 'invalid_cursor'); }
   } else {
-    const candidates = await Post.find(filter).sort({ _id: -1 }).limit(500).populate('spot', 'category moods location status').lean();
+    const seed = query.seed || randomBytes(12).toString('base64url');
+    const candidates = await Post.find(filter).sort({ createdAt: -1, _id: -1 }).limit(500).populate('spot', 'category moods location status').lean();
+    // An old post can become the newest activity when somebody reposts it.
+    // Include at most 500 recent repost targets before ranking, applying the
+    // complete visibility/search filter to both pools, then cap the snapshot.
+    if (repostTargets.length) {
+      const reposted = await Post.find({ $and: [filter, { _id: { $in: repostTargets } }] }).limit(500).populate('spot', 'category moods location status').lean();
+      const included = new Set(candidates.map((post) => String(post._id)));
+      for (const post of reposted) if (!included.has(String(post._id))) { candidates.push(post); included.add(String(post._id)); }
+    }
+    if (anchor && !candidates.some((post) => String(post._id) === anchor.id)) {
+      const selected = await Post.findOne({ $and: [filter, { _id: anchor.id }] }).populate('spot', 'category moods location status').lean();
+      if (selected) candidates.push(selected);
+    }
     const followed = viewer ? new Set((await Follow.find({ follower: viewer }).select('following')).map((item) => String(item.following))) : new Set();
     const preferred = new Set((user?.interests || []).map((interest) => interestsToCategories[interest]).filter(Boolean));
     const now = Date.now();
@@ -259,13 +289,24 @@ export async function feed(query, user) {
       { $group: { _id: '$_id.spot', count: { $sum: 1 } } },
     ]);
     const visitors = new Map(recent.map((item) => [String(item._id), item.count]));
+    const activities = query.repostedBy || query.source === 'following' ? await Interaction.aggregate([
+      { $match: { type: 'repost', targetType: 'post', targetId: { $in: candidates.map((post) => post._id) }, user: { $in: (query.repostedBy ? [query.repostedBy] : [...followed]).map((id) => new mongoose.Types.ObjectId(id)) } } },
+      { $group: { _id: '$targetId', at: { $max: '$createdAt' } } },
+    ]) : [];
+    const activity = new Map(activities.map((item) => [String(item._id), new Date(item.at).getTime()]));
     const ranked = candidates.filter((post) => post.spot?.status === 'active').map((post) => {
       const score = rankPost(post, { now, source: query.source, followed, preferred, savedCategories, mood: query.mood,
-        location: query.lat !== undefined ? [query.lng, query.lat] : null, recentVisitors: visitors.get(String(post.spot._id)) || 0 });
+        location: query.lat !== undefined ? [query.lng, query.lat] : null, recentVisitors: visitors.get(String(post.spot._id)) || 0 })
+        + refreshVariation(post._id, seed) + relatedScore(post, anchor);
       return { post, score };
     });
-    if (query.source !== 'following' && !query.authorId && !query.saved) ranked.sort((a, b) => b.score - a.score || String(b.post._id).localeCompare(String(a.post._id)));
-    snapshot = await FeedSnapshot.create({ viewer: viewer || null, filterKey: key, ids: ranked.map(({ post }) => post._id), expiresAt: new Date(now + 20 * 60000) });
+    if (anchor || (query.source !== 'following' && !query.authorId && !query.repostedBy && !query.saved)) ranked.sort((a, b) => b.score - a.score || String(b.post._id).localeCompare(String(a.post._id)));
+    if (!anchor && (query.repostedBy || query.source === 'following')) {
+      const time = (post) => Math.max(new Date(post.createdAt).getTime(), activity.get(String(post._id)) || 0);
+      ranked.sort((a, b) => time(b.post) - time(a.post) || String(b.post._id).localeCompare(String(a.post._id)));
+    }
+    if (anchor) ranked.sort((a, b) => Number(String(b.post._id) === anchor.id) - Number(String(a.post._id) === anchor.id));
+    snapshot = await FeedSnapshot.create({ viewer: viewer || null, filterKey: key, seed, ids: ranked.slice(0, 500).map(({ post }) => post._id), expiresAt: new Date(now + 20 * 60000) });
   }
   const posts = [];
   // Recheck visibility on every page: deleted, hidden, unsaved or newly blocked items never leak from a snapshot.
@@ -277,5 +318,14 @@ export async function feed(query, user) {
     const ordered = ids.map((id) => indexed.get(String(id))).filter(Boolean);
     posts.push(...await serializeMany(ordered, viewer));
   }
-  return { posts, nextCursor: offset < snapshot.ids.length ? Buffer.from(JSON.stringify({ id: String(snapshot._id), offset })).toString('base64url') : null };
+  if (posts.length && (query.repostedBy || query.source === 'following')) {
+    const blocked = await blockedUserIds(viewer);
+    const actors = query.repostedBy ? [query.repostedBy] : (await Follow.find({ follower: viewer, following: { $nin: blocked } }).select('following')).map((item) => item.following);
+    const reposts = await Interaction.find({ user: { $in: actors, $nin: blocked }, targetType: 'post', targetId: { $in: posts.map((post) => post.id) }, type: 'repost' })
+      .sort({ createdAt: -1 }).limit(500).populate({ path: 'user', select: publicFields, match: { accountStatus: { $ne: 'deleting' } } });
+    const byPost = new Map();
+    for (const repost of reposts) if (repost.user && !byPost.has(String(repost.targetId))) byPost.set(String(repost.targetId), { ...publicAuthor(repost.user), repostedAt: repost.createdAt });
+    for (const post of posts) if (byPost.has(post.id)) post.repostedBy = byPost.get(post.id);
+  }
+  return { posts, seed: snapshot.seed || null, nextCursor: offset < snapshot.ids.length ? Buffer.from(JSON.stringify({ id: String(snapshot._id), offset })).toString('base64url') : null };
 }

@@ -70,7 +70,7 @@ export async function deleteAccount(userId, password) {
     for (const id of [...new Set(ownPosts.map((post) => String(post.spot)))]) await Spot.updateOne({ _id: id }, { $set: { communityPostCount: await Post.countDocuments({ spot: id, status: 'active' }).session(session) } }, { session });
     for (const id of affectedPosts.filter((id) => !postIds.some((own) => String(own) === id))) {
       const counts = {};
-      for (const [type, field] of [['like', 'likes'], ['helpful', 'helpful'], ['save', 'saves']]) counts[`counts.${field}`] = await Interaction.countDocuments({ targetType: 'post', targetId: id, type }).session(session);
+      for (const [type, field] of [['like', 'likes'], ['helpful', 'helpful'], ['save', 'saves'], ['repost', 'reposts']]) counts[`counts.${field}`] = await Interaction.countDocuments({ targetType: 'post', targetId: id, type }).session(session);
       counts['counts.comments'] = await Comment.countDocuments({ post: id, isDeleted: false }).session(session);
       await Post.updateOne({ _id: id }, { $set: counts }, { session });
     }

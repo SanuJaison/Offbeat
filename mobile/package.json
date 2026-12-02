@@ -1,6 +1,6 @@
 {
   "name": "offbeat-mobile",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
@@ -36,7 +36,7 @@
     "android": "expo start --go --android",
     "ios": "expo start --go --ios",
     "web": "expo start --web",
-    "test": "node --test src/lib/api-client.test.mjs src/lib/saved-cache.test.mjs src/lib/calendar-date.test.mjs src/lib/navigation-intents.test.mjs src/lib/push-registration.test.mjs src/lib/native-map.test.mjs src/components/spots/SpotMap.interaction.test.cjs src/theme-preference.test.mjs scripts/release-preflight.test.cjs",
+    "test": "node --test src/lib/api-client.test.mjs src/lib/saved-cache.test.mjs src/lib/calendar-date.test.mjs src/lib/navigation-intents.test.mjs src/lib/push-registration.test.mjs src/lib/native-map.test.mjs src/components/spots/SpotMap.interaction.test.cjs src/theme-preference.test.mjs scripts/release-preflight.test.cjs src/accent-colors.test.mjs src/theme.interaction.test.cjs src/components/posts/PostCard.interaction.test.cjs",
     "check:export": "expo export --platform all",
     "release:check": "node scripts/release-preflight.cjs",
     "eas-build-pre-install": "node scripts/release-preflight.cjs --build"

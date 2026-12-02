@@ -10,7 +10,7 @@ export function getPosts(filters = {}, options = {}) {
   return api(`/posts/feed?${query}`, options);
 }
 export const getPost = (id, options = {}) => api(`/posts/${encodeURIComponent(id)}`, options);
-export const toggleReaction = (post, kind) => api(`/posts/${post.id}/${kind}`, { method: post.viewer?.[{ like: 'liked', helpful: 'helpful', save: 'saved' }[kind]] ? 'DELETE' : 'POST' });
+export const toggleReaction = (post, kind) => api(`/posts/${post.id}/${kind}`, { method: post.viewer?.[{ like: 'liked', helpful: 'helpful', save: 'saved', repost: 'reposted' }[kind]] ? 'DELETE' : 'POST' });
 export async function sharePost(post) {
   const url = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/post/${post.id}` : Linking.createURL(`/post/${post.id}`);
   const message = `${post.spot?.name || 'A discovery on Offbeat'} — shared by @${post.author?.username || 'an explorer'}\n${url}`;

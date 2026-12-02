@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-
-const source = await readFile(new URL('./theme-preference.js', import.meta.url), 'utf8');
-const { createThemePreferenceStore, resolveThemeScheme } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+import { createThemePreferenceStore, parseThemePreference, resolveThemeScheme } from './theme-preference.js';
+import { DEFAULT_ACCENT } from './accent-colors.js';
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
 
 test('System tracks changes while explicit White and Black ignore the device scheme', () => {
@@ -17,9 +15,10 @@ test('System tracks changes while explicit White and Black ignore the device sch
 test('missing or corrupt persisted preferences safely follow the system', async () => {
   for (const value of [null, '', 'obsolete', '{broken', { mode: 'dark' }]) {
     const store = createThemePreferenceStore({ read: () => value, write: () => {} });
-    const mode = await store.read();
+    const { mode, accent } = await store.read();
     assert.equal(resolveThemeScheme(mode, 'dark'), 'dark');
     assert.equal(resolveThemeScheme(mode, 'light'), 'light');
+    assert.equal(accent, DEFAULT_ACCENT);
   }
 });
 
@@ -29,7 +28,7 @@ test('a slow earlier save cannot overwrite the most recent selection', async () 
   const calls = [];
   const store = createThemePreferenceStore({
     read: () => saved,
-    write: async (value) => { calls.push(value); if (value === 'dark') await gate.promise; saved = value; },
+    write: async (value) => { const { mode } = JSON.parse(value); calls.push(mode); if (mode === 'dark') await gate.promise; saved = value; },
   });
   const first = store.write('dark');
   const last = store.write('light');
@@ -37,7 +36,7 @@ test('a slow earlier save cannot overwrite the most recent selection', async () 
   assert.deepEqual(calls, ['dark']);
   gate.resolve();
   await Promise.all([first, last]);
-  assert.equal(await store.read(), 'light');
+  assert.equal((await store.read()).mode, 'light');
 });
 
 test('storage failure does not poison subsequent saves or restoration', async () => {
@@ -49,5 +48,36 @@ test('storage failure does not poison subsequent saves or restoration', async ()
   });
   await assert.rejects(store.write('dark'), /Storage unavailable/);
   await store.write('system');
-  assert.equal(await store.read(), 'system');
+  assert.equal((await store.read()).mode, 'system');
+});
+
+test('legacy mode preferences migrate without losing the mode; custom colors round-trip', async () => {
+  for (const mode of ['system', 'dark', 'light']) assert.deepEqual(parseThemePreference(mode), { mode, accent: DEFAULT_ACCENT });
+  let saved = 'dark';
+  const store = createThemePreferenceStore({ read: () => saved, write: (value) => { saved = value; } });
+  await store.update({ accent: '#38bdf8' });
+  assert.deepEqual(await store.read(), { mode: 'dark', accent: '#38BDF8' });
+  assert.equal(JSON.parse(saved).version, 2);
+  await store.update({ mode: 'light' });
+  assert.deepEqual(await store.read(), { mode: 'light', accent: '#38BDF8' });
+  assert.deepEqual(parseThemePreference('{"version":2,"mode":"dark","accent":"not-a-color"}'), { mode: 'dark', accent: DEFAULT_ACCENT });
+});
+
+test('choices queued during a slow restore preserve untouched fields and the latest custom accent', async () => {
+  const restore = deferred(); const firstSave = deferred();
+  let saved = JSON.stringify({ version: 2, mode: 'light', accent: '#F472B6' });
+  let writes = 0;
+  const store = createThemePreferenceStore({
+    read: async () => { await restore.promise; return saved; },
+    write: async (value) => { if (++writes === 1) await firstSave.promise; saved = value; },
+  });
+  const loading = store.read();
+  const modeChange = store.update({ mode: 'dark' });
+  const colorChange = store.update({ accent: '#000' });
+  restore.resolve();
+  assert.deepEqual(await loading, { mode: 'light', accent: '#F472B6' });
+  firstSave.resolve();
+  assert.deepEqual(await modeChange, { mode: 'dark', accent: '#F472B6' });
+  assert.deepEqual(await colorChange, { mode: 'dark', accent: '#000000' });
+  assert.deepEqual(await store.read(), { mode: 'dark', accent: '#000000' });
 });
