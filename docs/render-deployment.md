@@ -1,6 +1,6 @@
 # Deploy the Offbeat API on Render
 
-The repository-root `render.yaml` prepares **one Node 22 web service** from `server/`, with `npm ci`, `npm start`, and `/api/health`. It explicitly selects Free for previewing and disables automatic deploys. Applying a Blueprint creates a service; this preparation has not deployed anything. The app already listens on `0.0.0.0` and Render's `PORT`; do not copy the local `PORT=4000` setting. See [Render web services](https://render.com/docs/web-services), [Blueprint fields](https://render.com/docs/blueprint-spec), and [Node versions](https://render.com/docs/node-version).
+The repository-root `render.yaml` configures **one Node 22 web service** from `server/`, with `npm ci`, `npm start`, and `/api/health`. It selects Free for previewing and enables automatic deploys on commits to `main`. The existing service is [offbeat-api-gqgt.onrender.com](https://offbeat-api-gqgt.onrender.com/api/health). The app listens on `0.0.0.0` and Render's `PORT`; do not copy the local `PORT=4000` setting. See [Render web services](https://render.com/docs/web-services), [Blueprint fields](https://render.com/docs/blueprint-spec), and [Node versions](https://render.com/docs/node-version).
 
 ## First deployment
 
@@ -9,7 +9,13 @@ The repository-root `render.yaml` prepares **one Node 22 web service** from `ser
 3. Add the service's **Connect → Outbound** CIDR ranges to the Atlas project's Network Access list. Use a database user allowed to read/write the selected database and create its indexes. This API uses MongoDB transactions, so it needs Atlas/a replica set. Do not replace the allowlist with unrestricted access. See [Render outbound ranges](https://render.com/docs/outbound-ip-addresses).
 4. Start the deploy. If it began before Atlas was allowed, retry it after correcting Network Access. Startup connects to MongoDB and initializes indexes before accepting requests. No seed, reset, or database deletion runs on deployment.
 5. Open `https://YOUR-SERVICE.onrender.com/api/health`. Expect HTTP 200 with `data.status: "ok"`, `database: "connected"`, and `cloudinary: "configured"`. Database disconnection returns 503. Probe requests are excluded from the request limiter. See [Render health checks](https://render.com/docs/health-checks).
-6. Set the mobile build's `EXPO_PUBLIC_API_URL` to `https://YOUR-SERVICE.onrender.com/api`, then rebuild/restart it as appropriate. Sign in again because this deployment has its own signing secrets. Verify sign-in, an owned photo upload, and two-account realtime messaging before release. Use manual deploys for later reviewed commits.
+6. Set the mobile build's `EXPO_PUBLIC_API_URL` to `https://YOUR-SERVICE.onrender.com/api`, then rebuild/restart it as appropriate. Sign in again because this deployment has its own signing secrets. Verify sign-in, an owned photo upload, and two-account realtime messaging before release.
+
+## Automatic deploys
+
+The Blueprint now sets `autoDeployTrigger: commit`. In the existing service, **Settings → Auto-Deploy → On Commit** enables redeployment after pushes to `main`. If the Blueprint has not applied the changed setting, open **Offbeat Blueprint → Manual sync** once. Blueprint configuration sync and service code deployment are separate settings; check the service's Auto-Deploy value after sync. Manual Deploy remains available. See [Render automatic deploys](https://render.com/docs/deploys#configuring-auto-deploys).
+
+Render deploys only the backend in `server/`. Mobile UI changes still require an Expo Go reload during development or a newly built APK for installed previews.
 
 ## Environment values
 
