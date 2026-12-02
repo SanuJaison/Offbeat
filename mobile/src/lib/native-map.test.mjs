@@ -18,7 +18,21 @@ test('Expo Go never evaluates native MapLibre modules; unavailable native builds
 test('invalid locations do not create invented zero-coordinate map markers', () => {
   const origin = spot(0, 0);
   assert.deepEqual(mapSpots([null, {}, spot(NaN, 2), spot(10, 91), spot(181, 0), spot('10', 1), origin]), [origin]);
-  assert.equal(mapCamera([]), null);
+  assert.equal(mapCamera([]).zoom, 1);
+});
+
+test('empty results retain a world map or the explicitly requested nearby location', () => {
+  const world = mapCamera([]);
+  assert.deepEqual(world, { center: [0, 20], zoom: 1, bearing: 0, pitch: 0 });
+  assert.deepEqual(mapCamera([{}, spot(NaN, 2)]), world);
+  assert.deepEqual(mapCamera([], 320, 330, { longitude: 76.27, latitude: 9.93 }), {
+    center: [76.27, 9.93], zoom: 12, bearing: 0, pitch: 0,
+  });
+  assert.deepEqual(mapCamera([], 320, 330, { longitude: 181, latitude: 9.93 }), world);
+  assert.deepEqual(mapCamera([], 320, 330, { longitude: 76.27, latitude: NaN }), world);
+  assert.equal(mapCamera([], 320, 330, { longitude: 0, latitude: 90 }).center[1], 85.05112878);
+  // A real result still controls the camera even when a search center is given.
+  assert.deepEqual(mapCamera([spot(30, 10)], 320, 330, { longitude: 76.27, latitude: 9.93 }), mapCamera([spot(30, 10)]));
 });
 
 test('camera fits nearby places across the date line without zooming to the whole world', () => {

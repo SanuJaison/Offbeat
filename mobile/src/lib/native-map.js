@@ -26,9 +26,19 @@ const wrapLongitude = (longitude) => ((longitude + 180) % 360 + 360) % 360 - 180
 
 // Fit the short longitude arc, including places on either side of the date line.
 // Mercator framing avoids native bounds APIs treating that arc as a whole world.
-export function mapCamera(spots, width = 320, height = 330) {
+export function mapCamera(spots, width = 320, height = 330, center) {
   const points = mapSpots(spots);
-  if (!points.length) return null;
+  if (!points.length) {
+    const [focus] = mapSpots([{ coordinates: center }]);
+    // An empty community still has a browsable map. Only use device coordinates
+    // after the user explicitly requests Near me; otherwise show a world view.
+    return {
+      center: focus ? [focus.coordinates.longitude, clampLatitude(focus.coordinates.latitude)] : [0, 20],
+      zoom: focus ? 12 : 1,
+      bearing: 0,
+      pitch: 0,
+    };
+  }
   const longitude = points.map((spot) => (spot.coordinates.longitude + 360) % 360).sort((a, b) => a - b);
   let largestGap = -1; let start = longitude[0];
   for (let index = 0; index < longitude.length; index++) {

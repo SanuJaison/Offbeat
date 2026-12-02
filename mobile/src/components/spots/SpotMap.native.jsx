@@ -17,12 +17,12 @@ function MapFallback({ spots, onRetry, expoGo = false, polar = false, wideArea =
   </View>;
 }
 
-function NativeMap({ sdk, spots, onSelect, height }) {
+function NativeMap({ sdk, spots, center, onSelect, height }) {
   const { colors: c, isDark } = useTheme();
   const camera = useRef(null); const [ready, setReady] = useState(false); const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0); const [width, setWidth] = useState(320); const [error, setError] = useState('');
   const signature = spots.map((spot) => `${spot.id}:${spot.coordinates.latitude}:${spot.coordinates.longitude}`).join('|');
-  const frame = useMemo(() => mapCamera(spots, width - 2, height), [signature, width, height]);
+  const frame = useMemo(() => mapCamera(spots, width - 2, height, center), [signature, width, height, center?.latitude, center?.longitude]);
   const style = MAP_STYLES[isDark ? 'dark' : 'light'];
   const mapKey = `${style}:${attempt}`; const activeKey = useRef(mapKey); activeKey.current = mapKey;
   useEffect(() => {
@@ -62,12 +62,11 @@ function NativeMap({ sdk, spots, onSelect, height }) {
   </View>;
 }
 
-export default function SpotMap({ spots = [], onSelect, height = 330 }) {
+export default function SpotMap({ spots = [], center, onSelect, height = 330 }) {
   const expoGo = isRunningInExpoGo();
   const [sdk] = useState(() => loadNativeMap(expoGo, () => require('@maplibre/maplibre-react-native')));
   const points = mapSpots(spots);
-  if (!points.length) return null;
   if (!supportsMapProjection(points)) return <MapFallback spots={points} polar />;
   if (!sdk) return <MapFallback spots={points} expoGo={expoGo} />;
-  return <NativeMap sdk={sdk} spots={points} onSelect={onSelect} height={height} />;
+  return <NativeMap sdk={sdk} spots={points} center={center} onSelect={onSelect} height={height} />;
 }
